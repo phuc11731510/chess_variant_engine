@@ -108,6 +108,10 @@ class UciProcessEngine implements EngineService, SearchLogSource {
       _send('setoption name FixedBatch value ${LaunchConfig.dmlBatch}');
       _send('setoption name minibatch-size value ${LaunchConfig.dmlBatch}');
     }
+    // Tham số nâng cao của màn hình chính: sau cùng, ghi đè mọi thứ ở trên.
+    for (final (name, value) in config.extraUciOptions) {
+      _send('setoption name $name value $value');
+    }
 
     // isready: engine (re)dựng backend nếu có model -> chờ lâu hơn.
     _send('isready');
