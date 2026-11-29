@@ -16,6 +16,9 @@ class AndroidPaths {
   static Future<bool> hasAllFilesAccess() async =>
       (await _ch.invokeMethod<bool>('hasAllFilesAccess')) ?? false;
 
+  /// Một thế khởi đầu ngẫu nhiên mới của `sinh_the_khoi_dau.py` (Python trong app); null nếu lỗi.
+  static Future<String?> randomStartFen() => _ch.invokeMethod<String>('randomStartFen');
+
   /// Mở màn hình Cài đặt của quyền đó cho app này (người dùng gạt công tắc, rồi quay lại app).
   static Future<void> requestAllFilesAccess() =>
       _ch.invokeMethod<void>('requestAllFilesAccess');

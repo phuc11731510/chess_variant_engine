@@ -385,7 +385,14 @@ adb install -r build\app\outputs\flutter-apk\app-gui-release.apk
   (Mali thì không). Khung mới CHƯA thử trên Mali của máy bảng (mạng đã tải trên máy bảng vẫn giữ tệp GPU cũ).
 - **Khung CPU mới** (`khung_mang.py`): GELU bằng `BiasGelu` (com.microsoft) như bản gộp của `train.fuse_onnx`; cùng
   `trong_so.bin`, nên app không cần Python.
-- **Thế khởi đầu ngẫu nhiên**: `assets/the_khoi_dau.txt.gz`, 20.000 thế do `sinh_the_khoi_dau.py --n 20000` sinh.
+- **Thế khởi đầu ngẫu nhiên**: mỗi ván một thế mới của chính `custom_engine/python/sinh_the_khoi_dau.py` (+ `luat_py.py`),
+  chạy bằng Python trong app (Chaquopy 17.2, `android/app/build.gradle.kts` chép hai tệp đó mỗi lần build;
+  `MainActivity.randomStartFen`, kênh `fairyzero/paths`). APK nặng thêm ~20 MB (cả flavor `xem`).
+- **Bộ đệm mạng**: điện thoại dùng bộ đệm gọn (`nn-cache-compact`, ~300 byte / thế), mặc định 200.000 thế, tối đa
+  1.000.000. Kiểu thường giữ sẵn ~1,7 KB / thế: 2.000.000 thế (mặc định máy tính) = 3,4 GB ngay khi engine khởi động,
+  Android tắt app vì thiếu bộ nhớ. App khi chạy: ~550-620 MB.
+- **Lệnh UCI chạy trên isolate riêng** (`FfiUciTransport`): `isready` nạp mạng (kernel GPU ~5,5 giây) và `quit` chờ lần
+  tìm dừng; gọi trên isolate giao diện thì "Ván mới" giữa lúc máy nghĩ làm app đứng và bị Android đóng.
 - **Nhật ký ván và cài đặt**: `/storage/emulated/0/Android/data/vn.fairyzero.gui/files/` (`tu_dau_log`, `choi_log`,
   `cai_dat.json`, `mang/`).
 - **Đo trên máy qua adb**: `custom_engine --bench-nn --provider gpu --weights <.tflite> [--nnapi-opt fp32=1]` (mạng thuần

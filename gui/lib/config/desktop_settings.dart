@@ -102,6 +102,10 @@ class SearchParams {
   /// Số lượt thăm gom thành một lô / cỡ lô gửi lên mạng; null = tự động (CPU 32 / 16, DirectML 64 / 64).
   int? minibatch;
   int? fixedBatch;
+
+  /// Số thế trong bộ đệm đánh giá của mạng. Điện thoại: bộ đệm gọn (nn-cache-compact, ~300 byte / thế thay cho ~1,7 KB) và
+  /// tối đa [LaunchConfig.mobileNnCacheMax]: 2.000.000 thế kiểu thường giữ sẵn ~3,4 GB ngay khi engine khởi động, Android
+  /// tắt app vì thiếu bộ nhớ (Galaxy A36, 7,5 GB, 2026-11-29).
   int nnCache;
   bool reuseTree;
   bool twoFoldDraws;
@@ -122,13 +126,13 @@ class SearchParams {
     this.noiseAlpha = 0.15,
     this.minibatch,
     this.fixedBatch,
-    this.nnCache = 2000000,
+    int? nnCache,
     this.reuseTree = false,
     this.twoFoldDraws = false,
     this.stickyEndgames = false,
     this.maxPlies = LaunchConfig.selfPlayMaxPlies,
     this.extra = '',
-  });
+  }) : nnCache = nnCache ?? (Platform.isAndroid ? LaunchConfig.mobileNnCache : 2000000);
 
   /// Mặc định của chế độ xem tự đấu (như sinh dữ liệu) / chơi với máy (giữ cây, không giới hạn ván).
   factory SearchParams.selfPlay() => SearchParams();
@@ -200,7 +204,11 @@ class SearchParams {
     ('noise-alpha', _n(noiseAlpha)),
     if (minibatch != null) ('minibatch-size', '$minibatch'),
     if (fixedBatch != null) ('FixedBatch', '$fixedBatch'),
-    ('nn-cache-size', '$nnCache'),
+    if (Platform.isAndroid) ...[
+      ('nn-cache-size', '${nnCache.clamp(0, LaunchConfig.mobileNnCacheMax)}'),
+      ('nn-cache-compact', 'true'),
+    ] else
+      ('nn-cache-size', '$nnCache'),
     ('ReuseTree', '$reuseTree'),
     ('two-fold-draws', '$twoFoldDraws'),
     ('sticky-endgames', '$stickyEndgames'),
