@@ -13,6 +13,7 @@ import 'doi_pt.dart';
 /// Release chứa `gen<N>.pt` của mọi đời (kho công khai: hỏi API không cần đăng nhập, 60 lần / giờ / địa chỉ IP).
 const String kReleaseApi = 'https://api.github.com/repos/phuc11731510/chess_variant_engine';
 const String kReleaseTag = 'NN_Model';
+const String kReleaseDownload = 'https://github.com/phuc11731510/chess_variant_engine/releases/download/NN_Model';
 
 /// Một mạng đã tải và đổi xong, trong `<kho>/gen<N>/`.
 class MangDaTai {
@@ -22,6 +23,16 @@ class MangDaTai {
   final DateTime when;
   const MangDaTai(this.gen, this.dir, this.bytes, this.when);
   String get onnx => '$dir/$kTenKhung';
+
+  /// Máy tính: `gen<N>.onnx` xuất bằng chính hàm của train.py (`lay_mang.py onnx`: đồ thị có gộp phép tính, DirectML trên
+  /// Iris Xe nhanh hơn khung ~40%, đo 2026-11-29: 141 / 99 lượt mỗi giây ở lô 32); null nếu chưa có.
+  String? get fusedOnnx {
+    final f = File('$dir/gen$gen.onnx');
+    return f.existsSync() ? f.path : null;
+  }
+
+  /// Mạng engine máy tính nên nạp: bản gộp nếu có, không thì khung.
+  String get desktopOnnx => fusedOnnx ?? onnx;
 
   /// Mạng GPU (TFLite) của đời này; có thể chưa tạo (mạng tải trước khi app có GPU): [KhoMang.ensureGpu].
   String get gpu => '$dir/$kTenGpu';
@@ -40,30 +51,63 @@ class MangTrenRelease {
 class TaiTienDo {
   final int done, total;
   final bool converting, finished;
+
+  /// Máy tính: đang xuất bản ONNX gộp phép tính bằng Python ([KhoMang.xuatOnnxGop]).
+  final bool fusing;
   final String? error;
-  const TaiTienDo({this.done = 0, this.total = 0, this.converting = false, this.finished = false, this.error});
+  const TaiTienDo({this.done = 0, this.total = 0, this.converting = false, this.fusing = false, this.finished = false,
+      this.error});
 }
 
 final RegExp _genDir = RegExp(r'^gen(\d+)$');
 final RegExp _genPt = RegExp(r'^gen(\d+)\.pt$');
 
-/// Kho mạng của app: thư mục `mang/` trong chỗ riêng của app (gỡ app là sạch). Mỗi mạng là một thư mục
-/// `gen<N>/` gồm khung đồ thị (asset `assets/mang/khung.onnx`), tệp trọng số đổi từ `gen<N>.pt` và dấu `xong.txt`.
+/// Tên tệp / thư mục cuối của [path] (Windows dùng `\`, Android `/`).
+String tenTep(String path) => path.split(RegExp(r'[\\/]')).last;
+
+/// Kho mạng của app: thư mục `mang/` trong chỗ riêng của app (Android: gỡ app là sạch; Windows:
+/// `%LOCALAPPDATA%\FairyZero\mang`). Mỗi mạng là một thư mục `gen<N>/` gồm khung đồ thị (asset
+/// `assets/mang/khung.onnx`), tệp trọng số đổi từ `gen<N>.pt` và dấu `xong.txt`.
 class KhoMang {
   final String root;
   KhoMang._(this.root);
+
+  /// Máy tính: `custom_engine/python/lay_mang.py` (đặt bởi màn hình chính). Có thì mỗi mạng tải về được xuất thêm
+  /// `gen<N>.onnx` (xem [MangDaTai.fusedOnnx]) bằng `py -3`; không có Python / lỗi thì chỉ dùng khung.
+  static String? layMangPy;
+
+  /// Xuất `gen<N>.onnx` từ [pt] vào thư mục mạng [dir] bằng [layMangPy]; true = có tệp.
+  static Future<bool> xuatOnnxGop(String pt, String dir, int gen) async {
+    final py = layMangPy;
+    if (Platform.isAndroid || py == null || !File(py).existsSync()) return false;
+    final sep = Platform.pathSeparator;
+    final dichPt = '$dir${sep}gen$gen.pt', dich = '$dir${sep}gen$gen.onnx';
+    try {
+      File(pt).copySync(dichPt);
+      final r = await Process.run('py', ['-3', py, 'onnx', dich, '--rel', kReleaseDownload],
+              environment: {'PYTHONIOENCODING': 'utf-8'})
+          .timeout(const Duration(minutes: 5));
+      return r.exitCode == 0 && File(dich).existsSync();
+    } catch (_) {
+      return false;
+    } finally {
+      try {
+        File(dichPt).deleteSync();
+      } catch (_) {}
+    }
+  }
 
   static KhoMang? _shared;
 
   /// Kho của app (một bản dùng chung); dọn các tệp dở dang của lần tải bị ngắt.
   static Future<KhoMang> open() async {
     if (_shared != null) return _shared!;
-    final files = await AndroidPaths.externalFilesDir();
+    final files = Platform.isAndroid ? await AndroidPaths.externalFilesDir() : desktopDataDir();
     if (files == null || files.isEmpty) throw const FileSystemException('Không xác định được thư mục riêng của app');
     final k = KhoMang._('$files/mang');
     Directory(k.root).createSync(recursive: true);
     for (final e in Directory(k.root).listSync(followLinks: false)) {
-      final n = e.path.split('/').last;
+      final n = tenTep(e.path);
       if (n.endsWith('.tai') || n.endsWith('.tam')) {
         try {
           e.deleteSync(recursive: true);
@@ -81,7 +125,7 @@ class KhoMang {
     final d = Directory(root);
     if (!d.existsSync()) return out;
     for (final e in d.listSync(followLinks: false)) {
-      final m = _genDir.firstMatch(e.path.split('/').last);
+      final m = _genDir.firstMatch(tenTep(e.path));
       if (e is! Directory || m == null) continue;
       final done = File('${e.path}/$kTenXong');
       if (!done.existsSync()) continue;
@@ -192,12 +236,19 @@ class KhoMang {
         final bang = await rootBundle.loadString('assets/mang/bang_ghep.json');
         final src = pt.path, dst = '$root/gen${r.gen}';
         await doiPtNen(ptPath: src, dich: dst, khung: khung, bangGhepJson: bang);
-        // Mạng GPU cùng lúc (lỗi ở bước này không làm hỏng mạng CPU vừa đổi: lần dùng GPU đầu tiên sẽ thử tạo lại).
-        try {
-          final khungGpu = (await rootBundle.load('assets/mang/khung_gpu_b16.tflite')).buffer.asUint8List();
-          final bangGpu = await rootBundle.loadString('assets/mang/bang_ghep_gpu_b16.json');
-          await taoMangGpuNen(dir: dst, khungGpu: khungGpu, bangGpuJson: bangGpu, bangGhepJson: bang);
-        } catch (_) {}
+        // Mạng GPU (TFLite, chỉ Android) cùng lúc (lỗi ở bước này không làm hỏng mạng CPU vừa đổi: lần dùng GPU đầu tiên
+        // sẽ thử tạo lại). Máy tính chạy chính khung ONNX (DirectML / CPU).
+        if (!Platform.isAndroid && layMangPy != null) {
+          ctl.add(TaiTienDo(done: done, total: total, fusing: true));
+          await xuatOnnxGop(src, dst, r.gen);           // lỗi: vẫn dùng được khung
+        }
+        if (Platform.isAndroid) {
+          try {
+            final khungGpu = (await rootBundle.load('assets/mang/khung_gpu_b16.tflite')).buffer.asUint8List();
+            final bangGpu = await rootBundle.loadString('assets/mang/bang_ghep_gpu_b16.json');
+            await taoMangGpuNen(dir: dst, khungGpu: khungGpu, bangGpuJson: bangGpu, bangGhepJson: bang);
+          } catch (_) {}
+        }
         ctl.add(const TaiTienDo(finished: true));
       } on _Huy {
         // người dùng huỷ
@@ -223,6 +274,15 @@ class KhoMang {
     );
     return ctl.stream;
   }
+}
+
+/// Thư mục dữ liệu của app trên máy tính (kho mạng, cài đặt): `%LOCALAPPDATA%\FairyZero` (Windows), `~/.fairyzero`.
+String? desktopDataDir() {
+  final env = Platform.environment;
+  final local = env['LOCALAPPDATA'];
+  if (local != null && local.isNotEmpty) return '$local\\FairyZero';
+  final home = env['HOME'] ?? env['USERPROFILE'];
+  return home == null ? null : '$home/.fairyzero';
 }
 
 /// [doiPt] trong một isolate riêng (đọc 20 MB và chép byte không làm khựng giao diện). Hàm đứng riêng để bao đóng gửi

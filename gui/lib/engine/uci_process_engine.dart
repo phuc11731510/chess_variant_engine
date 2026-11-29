@@ -95,7 +95,18 @@ class UciProcessEngine implements EngineService, SearchLogSource {
         '# tự đấu ${DateTime.now().toIso8601String()} · model ${config.modelPath} · '
         'provider ${config.provider} · ${config.thinkSummary} · '
         'options ${config.selfPlayUciOptions.map((o) => "${o.$1}=${o.$2}").join(" ")}',
+        dir: config.logDir,
       );
+    } else if (config.replayPath == null && config.replayDir == null) {
+      for (final (name, value) in LaunchConfig.playUciOptions) {
+        _send('setoption name $name value $value');
+      }
+    }
+    // GPU qua DirectML: lô 64 (đo 2026-11-29, Iris Xe, mạng xuất từ train.py: 177 lượt / giây ở lô 64, 141 ở lô 32 như
+    // sinh dữ liệu). Cỡ lô chỉ đổi thứ tự lượt thăm được gom, không đổi cách tìm kiếm.
+    if (config.provider == 'dml' && config.replayPath == null && config.replayDir == null) {
+      _send('setoption name FixedBatch value ${LaunchConfig.dmlBatch}');
+      _send('setoption name minibatch-size value ${LaunchConfig.dmlBatch}');
     }
 
     // isready: engine (re)dựng backend nếu có model -> chờ lâu hơn.

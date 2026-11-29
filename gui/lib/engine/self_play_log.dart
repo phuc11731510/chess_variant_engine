@@ -7,10 +7,13 @@ import 'dart:io';
 /// không bao giờ làm hỏng ván.
 class SelfPlayLog {
   final String header;
+
+  /// Thư mục ghi (null = `tu_dau_log` trong thư mục hiện hành).
+  final String? dir;
   File? _file;
   bool _failed = false;
 
-  SelfPlayLog(this.header);
+  SelfPlayLog(this.header, {this.dir});
 
   /// Đường dẫn tệp (null nếu chưa ghi gì hoặc không ghi được).
   String? get path => _file?.path;
@@ -42,7 +45,7 @@ class SelfPlayLog {
   }
 
   File _open() {
-    final dir = Directory('tu_dau_log')..createSync(recursive: true);
+    final dir = Directory(this.dir ?? 'tu_dau_log')..createSync(recursive: true);
     final t = DateTime.now();
     String two(int v) => v.toString().padLeft(2, '0');
     final name =

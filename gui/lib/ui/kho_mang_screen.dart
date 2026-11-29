@@ -196,8 +196,12 @@ class _KhoMangScreenState extends State<KhoMangScreen> {
 
   Widget _progressCard() {
     final p = _progress!;
-    final frac = p.converting || p.total == 0 ? null : p.done / p.total;
-    final text = p.converting ? 'Đang đổi gen$_busyGen sang mạng engine…' : 'Đang tải gen$_busyGen: ${coTep(p.done)} / ${coTep(p.total)}';
+    final frac = p.converting || p.fusing || p.total == 0 ? null : p.done / p.total;
+    final text = p.fusing
+        ? 'Đang xuất gen$_busyGen sang ONNX gộp phép tính bằng Python (~40 giây, chạy nhanh hơn trên GPU)…'
+        : p.converting
+        ? 'Đang đổi gen$_busyGen sang mạng engine…'
+        : 'Đang tải gen$_busyGen: ${coTep(p.done)} / ${coTep(p.total)}';
     return Card(
       color: const Color(0xFF2E3B2A),
       child: Padding(
@@ -205,7 +209,7 @@ class _KhoMangScreenState extends State<KhoMangScreen> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             Expanded(child: Text(text)),
-            if (!p.converting) TextButton(onPressed: _cancel, child: const Text('Huỷ')),
+            if (!p.converting && !p.fusing) TextButton(onPressed: _cancel, child: const Text('Huỷ')),
           ]),
           const SizedBox(height: 6),
           LinearProgressIndicator(value: frac),

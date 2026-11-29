@@ -14,6 +14,7 @@ import 'engine/uci_process_engine.dart';
 import 'engine/native_ffi_engine.dart';
 import 'ui/android_home.dart';
 import 'ui/board_view.dart';
+import 'ui/desktop_home.dart';
 import 'ui/game_picker.dart';
 import 'ui/move_strip.dart';
 import 'ui/kho_mang_screen.dart';
@@ -40,12 +41,17 @@ void main(List<String> args) {
   final config = LaunchConfig.fromArgs(args);
   // ignore: avoid_print
   print(config.toString());
-  runApp(FairyZeroApp(config: config));
+  // Máy tính: không kèm chế độ ở dòng lệnh (hoặc --tu-dau) = màn hình chính (chọn mạng, xem tự đấu, chơi với máy).
+  // Các cờ cũ (--self-play, --replay, --replay-dir, --black / --white / --visits ... không kèm chế độ) vẫn mở thẳng bàn cờ.
+  final tuDau = args.any((a) => a.split(RegExp(r'\s+')).contains('--tu-dau'));
+  final home = !Platform.isAndroid && (args.every((a) => a.trim().isEmpty) || tuDau);
+  runApp(FairyZeroApp(config: config, desktopHome: home, autoSelfPlay: tuDau));
 }
 
 class FairyZeroApp extends StatelessWidget {
   final LaunchConfig config;
-  const FairyZeroApp({super.key, required this.config});
+  final bool desktopHome, autoSelfPlay;
+  const FairyZeroApp({super.key, required this.config, this.desktopHome = false, this.autoSelfPlay = false});
 
   @override
   Widget build(BuildContext context) {
@@ -65,6 +71,8 @@ class FairyZeroApp extends StatelessWidget {
                 );
               },
             )
+          : desktopHome
+          ? DesktopHome(autoSelfPlay: autoSelfPlay)
           : BoardScreen(config: config),
     );
   }
@@ -86,6 +94,12 @@ class BoardScreen extends StatefulWidget {
 
   /// Đời mạng đã sinh dữ liệu đang xem (Android): mạng mặc định cho prior thô / phân tích nếu đã tải về Kho mạng.
   final int? dataGen;
+
+  /// Máy tính, mở từ màn hình chính: thanh công cụ trên đầu (về màn hình chính, tạm dừng / tiếp, ván mới, bảng tìm
+  /// kiếm) với [title]; [onNewGame] = nút "Ván mới" (null = không có nút).
+  final bool desktopBar;
+  final String? title;
+  final VoidCallback? onNewGame;
   const BoardScreen({
     super.key,
     required this.config,
@@ -93,6 +107,9 @@ class BoardScreen extends StatefulWidget {
     this.prepareGame,
     this.touchUi,
     this.dataGen,
+    this.desktopBar = false,
+    this.title,
+    this.onNewGame,
   });
 
   @override
@@ -481,6 +498,58 @@ class _BoardScreenState extends State<BoardScreen> {
     );
   }
 
+  /// Thanh công cụ trên máy tính (mở từ màn hình chính).
+  Widget _desktopToolbar(bool selfPlay) {
+    final c = controller;
+    final live = selfPlay && !_isReplay;
+    return Container(
+      height: _toolbarHeight,
+      color: const Color(0xFF262421),
+      child: Row(
+        children: [
+          IconButton(
+            tooltip: 'Về màn hình chính',
+            icon: const Icon(Icons.arrow_back),
+            onPressed: () => Navigator.of(context).maybePop(),
+          ),
+          Expanded(
+            child: Text(
+              widget.title ?? 'FairyZero',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Colors.white70, fontSize: 14),
+            ),
+          ),
+          if (live && !c.gameOver)
+            TextButton.icon(
+              onPressed: c.togglePause,
+              icon: Icon(c.paused ? Icons.play_arrow : Icons.pause),
+              label: Text(c.paused ? 'Tiếp tục (Space)' : 'Tạm dừng (Space)'),
+            ),
+          if (_isReplay)
+            IconButton(
+              tooltip: c.autoPlaying ? 'Dừng tự chạy (Space)' : 'Tự chạy 1 giây / nước (Space)',
+              icon: Icon(c.autoPlaying ? Icons.pause : Icons.play_arrow),
+              onPressed: c.toggleAutoPlay,
+            ),
+          if (widget.onNewGame != null)
+            TextButton.icon(
+              onPressed: widget.onNewGame,
+              icon: const Icon(Icons.restart_alt),
+              label: const Text('Ván mới'),
+            ),
+          if (selfPlay)
+            IconButton(
+              tooltip: _showSearch ? 'Ẩn bảng tìm kiếm (L)' : 'Hiện bảng tìm kiếm (L)',
+              icon: Icon(_showSearch ? Icons.analytics : Icons.analytics_outlined),
+              onPressed: () => setState(() => _showSearch = !_showSearch),
+            ),
+          const SizedBox(width: 6),
+        ],
+      ),
+    );
+  }
+
   void _back10() => controller.goToPly(controller.shownPly - 10);
   void _forward10() => controller.goToPly(controller.shownPly + 10);
 
@@ -492,6 +561,7 @@ class _BoardScreenState extends State<BoardScreen> {
         widget.config.selfPlay ||
         replay; // giao diện xem lại nước đi dùng chung
     final touch = widget.touchUi ?? Platform.isAndroid;
+    final bar = widget.desktopBar && !touch;
     final drawerWidth = (MediaQuery.of(context).size.width * 0.9)
         .clamp(0.0, 380.0)
         .toDouble();
@@ -528,8 +598,8 @@ class _BoardScreenState extends State<BoardScreen> {
         bindings: <ShortcutActivator, VoidCallback>{
           const SingleActivator(LogicalKeyboardKey.space):
               controller.togglePause,
-          // Tự đấu: xem lại các nước đã đi trong khi ván vẫn tiếp tục.
-          if (selfPlay) ...{
+          // Tự đấu (và chơi với máy trên máy tính): xem lại các nước đã đi trong khi ván vẫn tiếp tục.
+          if (selfPlay || bar) ...{
             const SingleActivator(LogicalKeyboardKey.arrowLeft):
                 controller.stepBack,
             const SingleActivator(LogicalKeyboardKey.arrowRight):
@@ -680,14 +750,36 @@ class _BoardScreenState extends State<BoardScreen> {
                     ),
                 ],
               );
-              if (!selfPlay) return stack;
+              final strip = MoveStrip(
+                moves: controller.moves,
+                shownPly: controller.shownPly,
+                live: !controller.inReview,
+                checks: controller.checksGiven,
+                onSelect: controller.goToPly,
+                onFirst: controller.goStart,
+                onPrev: controller.stepBack,
+                onNext: controller.stepForward,
+                onLast: controller.goLive,
+              );
+              if (!selfPlay) {
+                // Chơi với máy: trên máy tính (mở từ màn hình chính) thêm thanh công cụ và thanh nước đi (bấm một nước để
+                // xem lại thế đó; End = về thế hiện tại để đi tiếp).
+                if (!bar) return stack;
+                return Column(
+                  children: [
+                    _desktopToolbar(false),
+                    Expanded(child: stack),
+                    strip,
+                  ],
+                );
+              }
               // Xem lại / tự đấu: bàn vuông chiếm hết chiều cao còn lại (trừ thanh nước đi và, trên cảm ứng, thanh công
               // cụ); phần rộng thừa là chỗ cho bảng chọn ván (trái) và bảng tìm kiếm (phải). Không đủ chỗ thì hai bảng
               // thành ngăn kéo (cảm ứng) hoặc ẩn (máy tính, phím G / L bật tắt).
               return LayoutBuilder(
                 builder: (context, box) {
                   final lib = _library;
-                  final tb = touch ? _toolbarHeight : 0.0;
+                  final tb = (touch || bar) ? _toolbarHeight : 0.0;
                   final boardSide = (box.maxHeight - tb - _stripHeight)
                       .clamp(0.0, box.maxWidth)
                       .toDouble();
@@ -717,17 +809,6 @@ class _BoardScreenState extends State<BoardScreen> {
                           ],
                         )
                       : stack;
-                  final strip = MoveStrip(
-                    moves: controller.moves,
-                    shownPly: controller.shownPly,
-                    live: !controller.inReview,
-                    checks: controller.checksGiven,
-                    onSelect: controller.goToPly,
-                    onFirst: controller.goStart,
-                    onPrev: controller.stepBack,
-                    onNext: controller.stepForward,
-                    onLast: controller.goLive,
-                  );
                   final main = searchBelow
                       ? Column(
                           children: [
@@ -750,6 +831,14 @@ class _BoardScreenState extends State<BoardScreen> {
                           ],
                         )
                       : main;
+                  if (bar) {
+                    return Column(
+                      children: [
+                        _desktopToolbar(true),
+                        Expanded(child: body),
+                      ],
+                    );
+                  }
                   if (!touch) return body;
                   return SafeArea(
                     child: Column(

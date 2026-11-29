@@ -107,26 +107,6 @@ private:
     std::function<void(const std::string&)> send_;
 };
 
-// Picks a root move by temperature (difficulty knob). temp_permille in (0,..]:
-// weight_i = N_i^(1/T), T = temp_permille/1000 (clamped). T->0 = greedy best;
-// T=1 = proportional to visits; T large = flatter/random. Returns the best edge
-// when temp<=0 or counts are empty.
-static lczero::classic::EdgeAndNode SampleByTemperature(
-    const std::vector<lczero::classic::EdgeAndNode>& edges, int temp_permille) {
-    if (temp_permille <= 0 || edges.empty()) return edges.empty() ? lczero::classic::EdgeAndNode() : edges[0];
-    const double T = std::min(10.0, std::max(0.01, temp_permille / 1000.0));
-    std::vector<double> w(edges.size());
-    double total = 0.0;
-    for (size_t i = 0; i < edges.size(); ++i) {
-        w[i] = std::pow(static_cast<double>(edges[i].GetN()) + 1e-9, 1.0 / T);
-        total += w[i];
-    }
-    if (total <= 0.0) return edges[0];
-    double toss = lczero::Random::Get().GetDouble(total), acc = 0.0;
-    for (size_t i = 0; i < edges.size(); ++i) { acc += w[i]; if (acc > toss) return edges[i]; }
-    return edges.back();
-}
-
 // UCI engine state machine. One search runs on a worker thread (U1.8a) so the
 // main thread keeps reading stdin and can deliver `stop`/`quit` immediately.
 class UciNnEngine {
@@ -313,6 +293,7 @@ private:
         Send("option name Ponder type check default false");
         Send("option name Temperature type spin default 0 min 0 max 10000");   // permille; difficulty
         Send("option name TempCutoffPly type spin default 0 min 0 max 1000");   // temp only first N plies (0=always)
+        Send("option name TempEloCutoff type string default 0");                // with Temperature: never draw a move more than this many Elo below the most visited (0 = off)
         Send("option name ReuseTree type check default true");                  // keep MCTS tree across moves
         Send("option name RootStats type check default false");                 // after each search: `info string stat` per root move (N, P, Q)
         Send("option name DepthStats type check default false");                // after each search: `info string depthstats` (how deep the playouts went)
@@ -344,6 +325,7 @@ private:
         else if (name == "Ponder") { /* accepted; ponder activated via `go ponder` */ }
         else if (name == "Temperature") { temperature_ = std::max(0, to_int(temperature_)); }
         else if (name == "TempCutoffPly") { temp_cutoff_ply_ = std::max(0, to_int(temp_cutoff_ply_)); }
+        else if (name == "TempEloCutoff") { try { temp_elo_cutoff_ = std::max(0.0f, std::stof(value)); } catch (...) {} }
         else if (name == "ReuseTree") { reuse_tree_ = (value == "true" || value == "1"); }
         else if (name == "RootStats") { root_stats_ = (value == "true" || value == "1"); }
         else if (name == "DepthStats") { depth_stats_ = (value == "true" || value == "1"); }
@@ -717,15 +699,16 @@ private:
             }
         }
 
-        // Move selection: greedy (best) by default; with Temperature>0 (and within
-        // TempCutoffPly) sample by visit counts -> weaker/more varied (difficulty).
+        // Move selection: greedy (best) by default; with Temperature>0 (and within TempCutoffPly) drawn exactly as
+        // self-play and the arena draw it (SelectMoveEdge: weight (N / N_max)^(1 / T), without the moves more than
+        // TempEloCutoff Elo below the most visited).
         lczero::classic::EdgeAndNode chosen = edges[0];
         // Plies already played since the `position` start (0 for its first move).
         // Not the history length: that was one short, and NodeTree trims the
         // history back to 100 plies once it reaches 200.
         const int ply = static_cast<int>(current_moves_.size());
         if (temperature_ > 0 && (temp_cutoff_ply_ == 0 || ply < temp_cutoff_ply_)) {
-            chosen = SampleByTemperature(edges, temperature_);
+            chosen = lczero::SelectMoveEdge(root, temperature_ / 1000.0f, temp_elo_cutoff_);
         }
 
         // bestmove (+ ponder = the predicted reply = 2nd move of the chosen line).
@@ -808,6 +791,7 @@ private:
     int backend_threads_ = 1, search_threads_ = 1;
     int default_visits_ = 800, move_overhead_ms_ = 30, multipv_ = 1;
     int temperature_ = 0, temp_cutoff_ply_ = 0;   // difficulty: move-selection temperature (permille)
+    float temp_elo_cutoff_ = 0.0f;                // with the temperature: strike out moves this many Elo below the best (0 = off)
     bool reuse_tree_ = true;                       // keep MCTS tree across moves (T8.x)
     bool root_stats_ = false;                      // RootStats: per-root-move N / P / Q after each search (debug)
     bool depth_stats_ = false;                     // DepthStats: how deep the playouts of the last search went

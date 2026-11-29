@@ -72,7 +72,7 @@ Future<void> doiPt({
   tam.createSync(recursive: true);
   await File('${tam.path}/$kTenKhung').writeAsBytes(khung, flush: true);
   await File('${tam.path}/${bang.tepTrongSo}').writeAsBytes(w, flush: true);
-  await File('${tam.path}/$kTenXong').writeAsString('phien_ban=${bang.phienBan}\nnguon=${ptPath.split('/').last}\n', flush: true);
+  await File('${tam.path}/$kTenXong').writeAsString('phien_ban=${bang.phienBan}\nnguon=${ptPath.split(RegExp(r'[\\/]')).last}\n', flush: true);
   final d = Directory(dich);
   if (d.existsSync()) d.deleteSync(recursive: true);
   tam.renameSync(dich);
