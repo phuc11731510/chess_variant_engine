@@ -113,6 +113,8 @@ def compute_losses(outputs, pi, val):
 # Where an infinite / NaN gradient of a skipped FP16 step started. The three heads have their own parameters (by name
 # prefix), the rest is the shared trunk. An infinity born in one head flows back into the trunk but never into another
 # head's parameters, so a head with a non-finite gradient is where it came from; the trunk alone = born in the trunk.
+AMP_INIT_SCALE = 2.0 ** 15       # starting FP16 loss scale (GradScaler; see main)
+
 GRAD_PARTS = (("policy head", "pol_"), ("value head", "val_"), ("moves-left head", "mlh_"))
 
 
@@ -908,17 +910,20 @@ def main():
     use_lr_sched = bool(lr_vals) or args.warmup_steps > 0
 
     # GradScaler = dynamic loss scaling, the standard guard of FP16 training (Micikevicius et al. 2018): the loss is
-    # multiplied by a scale (starts 65536) so small gradients do not flush to zero in FP16; the gradients are divided back
-    # before the optimizer sees them; a step whose gradient has an infinity / NaN is SKIPPED and the scale is halved; after
-    # 2000 clean steps it doubles. A no-op when use_amp=False.
-    scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
+    # multiplied by a scale so small gradients do not flush to zero in FP16; the gradients are divided back before the
+    # optimizer sees them; a step whose gradient has an infinity / NaN is SKIPPED and the scale is halved; after 2000 clean
+    # steps it doubles. A no-op when use_amp=False. Starts at AMP_INIT_SCALE = 32768, not torch's 65536 (owner 2026-11-29):
+    # at 65536 one step of most runs overflowed in the trunk (a long FP16 sum) and was skipped, and a run (~600 steps) never
+    # reaches the 2000 clean steps that would raise the scale again, so those runs trained at 32768 anyway. A power of two:
+    # scaling and unscaling are exact, only a gradient below ~6e-8 / 32768 would round to zero in FP16.
+    scaler = torch.amp.GradScaler("cuda", init_scale=AMP_INIT_SCALE, enabled=use_amp)
     amp_skipped = 0        # optimizer steps skipped because of an infinite / NaN gradient
     amp_streak = 0         # ... in a row
     amp_bad_loss = 0       # micro-batches whose loss itself was not finite
     amp_origin = {}        # skipped steps by where the non-finite gradient started (grad_origin)
     grad_parts = grad_part_names(net) if use_amp else None
     guard_x = None         # first training batch (real positions), for the FP16 export check
-    AMP_MAX_STREAK = 16    # 16 skipped steps in a row = the scale fell from 65536 to 1: something diverged, not an overflow
+    AMP_MAX_STREAK = 16    # 16 skipped steps in a row = the scale fell below 1: something diverged, not an overflow
     print(f"[train] optimizer={args.optimizer} grad_clip={args.grad_clip} "
           f"lr_sched={'on' if use_lr_sched else f'const {args.lr}'} seed={args.seed}")
     if args.warmup_steps > 0:      # the schedule as the loop will apply it (optimizer steps, 1-based): first, last warmup, after
