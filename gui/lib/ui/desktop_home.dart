@@ -314,7 +314,10 @@ class _DesktopHomeState extends State<DesktopHome> {
           real('cpuct', p.cpuct, (v) => p.cpuct = v, 'hệ số khám phá PUCT: lớn = tìm rộng, nhỏ = đào sâu nước đang tốt'),
           real('cpuct-factor', p.cpuctFactor, (v) => p.cpuctFactor = v, 'tăng cpuct theo số lượt thăm (0 = cố định)'),
           real('PolicySoftmaxTemp', p.policyTemp, (v) => p.policyTemp = v, 'nhiệt độ softmax của prior: > 1 phẳng hơn, < 1 nhọn hơn'),
-          real('fpu-value', p.fpuValue, (v) => p.fpuValue = v, 'giá trị gán cho nước chưa thăm (Q, -1..1)', negative: true),
+          real('fpu-value', p.fpuValue, (v) => p.fpuValue = v,
+              'hệ số giảm FPU (chiến lược reduction): nước chưa thăm tính Q = Q nút cha − hệ số × √(tổng prior các nước đã '
+              'thăm); 0 = bằng Q nút cha như sinh dữ liệu; lc0 mặc định 0,33. Gán thẳng giá trị: fpu-strategy = absolute ở ô dưới',
+              negative: true),
           real('noise-epsilon', p.noiseEpsilon, (v) => p.noiseEpsilon = v, 'phần nhiễu trộn vào prior ở gốc (khi bật nhiễu)'),
           real('noise-alpha', p.noiseAlpha, (v) => p.noiseAlpha = v, 'độ nhọn của nhiễu Dirichlet: nhỏ = dồn vào ít nước'),
           _row('minibatch-size', _optIntField('$key.mb', p.minibatch, (v) => p.minibatch = v, 'tự động'),
