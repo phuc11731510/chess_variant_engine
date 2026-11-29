@@ -32,9 +32,14 @@ Mở app **không kèm chế độ** ở dòng lệnh (hoặc `--tu-dau`) là v�
 - **Chơi với máy:** cầm Trắng / Đen, máy nghĩ theo số lượt thăm hoặc thời gian cố định, thế ngẫu nhiên / chuẩn. Máy tìm kiếm như lúc
   sinh dữ liệu nhưng luôn đi nước tốt nhất (nhiệt độ 0), không nhiễu, giữ cây giữa các nước. Thanh nước đi dưới bàn (bấm để xem lại,
   End = về thế hiện tại), Ván mới. Bảng phong cấp dùng ảnh quân trên bàn.
+- **Nâng cao** (mục mở ra trong thẻ Xem tự đấu và thẻ Chơi với máy, mỗi chế độ một bộ riêng): `cpuct`, `cpuct-factor`,
+  `PolicySoftmaxTemp`, `fpu-value`, `noise-epsilon`, `noise-alpha`, `minibatch-size` / `FixedBatch` (trống = tự động), `nn-cache-size`,
+  giữ cây giữa các nước, `two-fold-draws`, `sticky-endgames`, giới hạn ván tự đấu (400 nửa nước), và ô "Tuỳ chọn UCI khác" (mỗi
+  dòng `tên = giá trị`, gửi sau cùng). Mặc định như lúc sinh dữ liệu; nút "Về như sinh dữ liệu". Chơi với máy có thêm nhiệt độ,
+  ngưỡng Elo (chỉ có tác dụng khi nhiệt độ > 0) và nhiễu như Xem tự đấu.
 - **Xem lại ván tự đấu:** 8 nhật ký gần nhất trong `tu_dau_log`. Ván trong dữ liệu huấn luyện vẫn mở bằng `xem_lai.bat`.
 
-Cài đặt được nhớ ở `%LOCALAPPDATA%\FairyZero\cai_dat.json`. Engine: `custom_engine\build-dml\custom_engine.exe` (tự tìm từ chỗ đặt
+Cài đặt được nhớ ở `%LOCALAPPDATA%\FairyZero\cai_dat.json` (mở app là ghi đủ mọi tham số, kể cả phần nâng cao `spNangCao` / `plNangCao`; chỉnh tay khi app TẮT, khoá sai kiểu thì dùng mặc định). Engine: `custom_engine\build-dml\custom_engine.exe` (tự tìm từ chỗ đặt
 app; build lại sau mỗi lần đổi luật: `ninja -C custom_engine\build-dml custom_engine.exe` trong shell MSYS2 ucrt64). Các cờ dòng lệnh
 cũ (`--self-play`, `--replay`, `--replay-dir`, `--start-fen`, ...) vẫn mở thẳng bàn cờ như trước (mục 3).
 

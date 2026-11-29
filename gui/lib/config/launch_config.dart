@@ -86,6 +86,13 @@ class LaunchConfig {
   /// Tự đấu: thư mục ghi nhật ký ván (null = `tu_dau_log` trong thư mục hiện hành).
   final String? logDir;
 
+  /// Tuỳ chọn UCI gửi SAU CÙNG (sau mặc định của chế độ và cỡ lô DirectML), ghi đè chúng: tham số nâng cao của màn hình
+  /// chính (SearchParams trong desktop_settings.dart).
+  final List<(String, String)> extraUciOptions;
+
+  /// Tự đấu: số nửa nước tối đa, tới đó tính hoà; 0 = không giới hạn.
+  final int maxPlies;
+
   /// Ngưỡng Elo của lúc sinh dữ liệu (ô 04: --temp-elo-cutoff 70.44).
   static const double trainingEloCutoff = 70.44;
 
@@ -107,6 +114,8 @@ class LaunchConfig {
     this.eloCutoff = trainingEloCutoff,
     this.rootNoise,
     this.logDir,
+    this.extraUciOptions = const [],
+    this.maxPlies = selfPlayMaxPlies,
   });
 
   /// [trainingUciOptions] sau khi áp --temperature / --temp-cutoff / --elo-cutoff / --no-noise.

@@ -88,4 +88,40 @@ void main() {
     expect(RepoPaths.detect(Directory.systemTemp.path), isNull);
     root.deleteSync(recursive: true);
   });
+
+  test('nâng cao: mặc định = tham số lúc sinh dữ liệu; tự đấu không giữ cây, có giới hạn 400; chơi giữ cây', () {
+    final sp = _opts(SearchParams.selfPlay().uciOptions(noise: true));
+    final train = _opts(LaunchConfig.trainingUciOptions);
+    for (final k in ['cpuct', 'cpuct-factor', 'PolicySoftmaxTemp', 'fpu-value', 'noise-epsilon', 'noise-alpha',
+        'nn-cache-size', 'ReuseTree', 'two-fold-draws', 'sticky-endgames']) {
+      expect(double.tryParse(sp[k]!) ?? sp[k], double.tryParse(train[k]!) ?? train[k], reason: k);
+    }
+    expect(sp.containsKey('minibatch-size') || sp.containsKey('FixedBatch'), isFalse, reason: 'trống = tự động');
+    expect(_opts(SearchParams.selfPlay().uciOptions(noise: false))['noise-epsilon'], '0');
+    expect(SearchParams.selfPlay().maxPlies, 400);
+    expect((SearchParams.play().reuseTree, SearchParams.play().maxPlies), (true, 0));
+  });
+
+  test('nâng cao: lưu / đọc lại, tuỳ chọn UCI khác, đi vào cấu hình engine sau cùng', () {
+    final s = DesktopSettings();
+    s.spAdv
+      ..cpuct = 2.0
+      ..fpuValue = -0.3
+      ..minibatch = 48
+      ..maxPlies = 300
+      ..extra = 'MovesLeftMaxEffect = 0.05\r\n# ghi chú\n\nsmart-pruning-factor=0';
+    s.plAdv.nnCache = 500000;
+    final r = DesktopSettings.fromJson(s.toJson());
+    expect((r.spAdv.cpuct, r.spAdv.fpuValue, r.spAdv.minibatch, r.spAdv.maxPlies, r.spAdv.fixedBatch),
+        (2.0, -0.3, 48, 300, null));
+    expect(r.plAdv.nnCache, 500000);
+    expect(r.spAdv.extraOptions, [('MovesLeftMaxEffect', '0.05'), ('smart-pruning-factor', '0')]);
+    final c = r.selfPlayConfig(engine: 'e', model: 'm');
+    final o = _opts(c.extraUciOptions);
+    expect((o['cpuct'], o['fpu-value'], o['minibatch-size'], o['MovesLeftMaxEffect'], c.maxPlies),
+        ('2.0', '-0.3', '48', '0.05', 300));
+    expect(_opts(r.playConfig(engine: 'e', model: 'm').extraUciOptions)['nn-cache-size'], '500000');
+    final old = DesktopSettings.fromJson({'spVisits': 100});
+    expect((old.spAdv.cpuct, old.plAdv.reuseTree), (1.5, true), reason: 'tệp cũ chưa có phần nâng cao');
+  });
 }

@@ -57,6 +57,125 @@ class RepoPaths {
   }
 }
 
+/// Tham số tìm kiếm "nâng cao" của một chế độ (xem tự đấu / chơi với máy): mặc định như lúc sinh dữ liệu
+/// ([LaunchConfig.trainingUciOptions]). [uciOptions] đổi chúng thành các `setoption` gửi SAU CÙNG (ghi đè mặc định của chế độ).
+class SearchParams {
+  double cpuct;
+  double cpuctFactor;
+  double policyTemp;
+  double fpuValue;
+  double noiseEpsilon; // chỉ dùng khi bật nhiễu Dirichlet
+  double noiseAlpha;
+
+  /// Số lượt thăm gom thành một lô / cỡ lô gửi lên mạng; null = tự động (CPU 32 / 16, DirectML 64 / 64).
+  int? minibatch;
+  int? fixedBatch;
+  int nnCache;
+  bool reuseTree;
+  bool twoFoldDraws;
+  bool stickyEndgames;
+
+  /// Tự đấu: số nửa nước tối đa, tới đó tính hoà (như --max-moves 400 của sinh dữ liệu); 0 = không giới hạn.
+  int maxPlies;
+
+  /// Tuỳ chọn UCI khác, mỗi dòng `tên = giá trị` (dòng trống / bắt đầu bằng # bỏ qua); gửi sau cùng.
+  String extra;
+
+  SearchParams({
+    this.cpuct = 1.5,
+    this.cpuctFactor = 0,
+    this.policyTemp = 1.0,
+    this.fpuValue = 0,
+    this.noiseEpsilon = 0.25,
+    this.noiseAlpha = 0.15,
+    this.minibatch,
+    this.fixedBatch,
+    this.nnCache = 2000000,
+    this.reuseTree = false,
+    this.twoFoldDraws = false,
+    this.stickyEndgames = false,
+    this.maxPlies = LaunchConfig.selfPlayMaxPlies,
+    this.extra = '',
+  });
+
+  /// Mặc định của chế độ xem tự đấu (như sinh dữ liệu) / chơi với máy (giữ cây, không giới hạn ván).
+  factory SearchParams.selfPlay() => SearchParams();
+  factory SearchParams.play() => SearchParams(reuseTree: true, maxPlies: 0);
+
+  Map<String, Object?> toJson() => {
+    'cpuct': cpuct,
+    'cpuctFactor': cpuctFactor,
+    'policySoftmaxTemp': policyTemp,
+    'fpuValue': fpuValue,
+    'noiseEpsilon': noiseEpsilon,
+    'noiseAlpha': noiseAlpha,
+    'minibatchSize': minibatch,
+    'fixedBatch': fixedBatch,
+    'nnCacheSize': nnCache,
+    'reuseTree': reuseTree,
+    'twoFoldDraws': twoFoldDraws,
+    'stickyEndgames': stickyEndgames,
+    'maxPlies': maxPlies,
+    'tuyChonUciKhac': extra,
+  };
+
+  /// Đọc lại từ [j] (không phải bảng / khoá thiếu / sai kiểu: giữ mặc định [d]).
+  static SearchParams fromJson(Object? j, SearchParams d) {
+    if (j is! Map) return d;
+    double real(String k, double def) => j[k] is num ? (j[k] as num).toDouble() : def;
+    int? optInt(String k, int? def) {
+      if (!j.containsKey(k)) return def;
+      final v = j[k];
+      return v is int && v > 0 ? v : null;
+    }
+
+    int nonNegInt(String k, int def) => j[k] is int && (j[k] as int) >= 0 ? j[k] as int : def;
+    bool flag(String k, bool def) => j[k] is bool ? j[k] as bool : def;
+    return SearchParams(
+      cpuct: real('cpuct', d.cpuct),
+      cpuctFactor: real('cpuctFactor', d.cpuctFactor),
+      policyTemp: real('policySoftmaxTemp', d.policyTemp),
+      fpuValue: real('fpuValue', d.fpuValue),
+      noiseEpsilon: real('noiseEpsilon', d.noiseEpsilon),
+      noiseAlpha: real('noiseAlpha', d.noiseAlpha),
+      minibatch: optInt('minibatchSize', d.minibatch),
+      fixedBatch: optInt('fixedBatch', d.fixedBatch),
+      nnCache: nonNegInt('nnCacheSize', d.nnCache),
+      reuseTree: flag('reuseTree', d.reuseTree),
+      twoFoldDraws: flag('twoFoldDraws', d.twoFoldDraws),
+      stickyEndgames: flag('stickyEndgames', d.stickyEndgames),
+      maxPlies: nonNegInt('maxPlies', d.maxPlies),
+      extra: j['tuyChonUciKhac'] is String ? j['tuyChonUciKhac'] as String : d.extra,
+    );
+  }
+
+  /// Các dòng `tên = giá trị` của [extra].
+  List<(String, String)> get extraOptions => [
+    for (final l in extra.split(RegExp(r'\r?\n')))
+      if (l.trim().isNotEmpty && !l.trim().startsWith('#') && l.contains('='))
+        (l.substring(0, l.indexOf('=')).trim(), l.substring(l.indexOf('=') + 1).trim()),
+  ];
+
+  static String _n(double v) => v == v.roundToDouble() ? v.toStringAsFixed(1) : '$v';
+
+  /// Các `setoption` của bộ tham số này, với nhiễu bật / tắt [noise] (tắt: noise-epsilon 0).
+  List<(String, String)> uciOptions({required bool noise}) => [
+    ('cpuct', _n(cpuct)),
+    ('cpuct-factor', _n(cpuctFactor)),
+    ('PolicySoftmaxTemp', _n(policyTemp)),
+    ('fpu-value', _n(fpuValue)),
+    ('noise-epsilon', noise ? _n(noiseEpsilon) : '0'),
+    ('noise-alpha', _n(noiseAlpha)),
+    if (minibatch != null) ('minibatch-size', '$minibatch'),
+    if (fixedBatch != null) ('FixedBatch', '$fixedBatch'),
+    ('nn-cache-size', '$nnCache'),
+    ('ReuseTree', '$reuseTree'),
+    ('two-fold-draws', '$twoFoldDraws'),
+    ('sticky-endgames', '$stickyEndgames'),
+    ...extraOptions,
+  ];
+}
+
 /// Cài đặt của màn hình chính trên máy tính, nhớ giữa các lần mở (`%LOCALAPPDATA%\FairyZero\cai_dat.json`).
 class DesktopSettings {
   /// 'dml' (GPU qua DirectML) hoặc 'cpu'.
@@ -87,6 +206,10 @@ class DesktopSettings {
   double plEloCutoff;
   bool plNoise;
 
+  /// Tham số tìm kiếm nâng cao của từng chế độ.
+  SearchParams spAdv;
+  SearchParams plAdv;
+
   DesktopSettings({
     this.provider = 'dml',
     this.netGen,
@@ -105,7 +228,10 @@ class DesktopSettings {
     this.plTemperature = 0,
     this.plEloCutoff = LaunchConfig.trainingEloCutoff,
     this.plNoise = false,
-  });
+    SearchParams? spAdv,
+    SearchParams? plAdv,
+  }) : spAdv = spAdv ?? SearchParams.selfPlay(),
+       plAdv = plAdv ?? SearchParams.play();
 
   Map<String, Object?> toJson() => {
     'provider': provider,
@@ -125,6 +251,8 @@ class DesktopSettings {
     'plTemperature': plTemperature,
     'plEloCutoff': plEloCutoff,
     'plNoise': plNoise,
+    'spNangCao': spAdv.toJson(),
+    'plNangCao': plAdv.toJson(),
   };
 
   /// Đọc lại từ [j]; khoá thiếu / sai kiểu giữ mặc định.
@@ -162,6 +290,8 @@ class DesktopSettings {
       plTemperature: nonNeg('plTemperature', d.plTemperature),
       plEloCutoff: nonNeg('plEloCutoff', d.plEloCutoff),
       plNoise: pick<bool>('plNoise', d.plNoise),
+      spAdv: SearchParams.fromJson(j['spNangCao'], SearchParams.selfPlay()),
+      plAdv: SearchParams.fromJson(j['plNangCao'], SearchParams.play()),
     );
   }
 
@@ -209,6 +339,8 @@ class DesktopSettings {
         eloCutoff: spEloCutoff,
         rootNoise: spNoise,
         logDir: logDir,
+        extraUciOptions: spAdv.uciOptions(noise: spNoise),
+        maxPlies: spAdv.maxPlies,
       );
 
   /// Cấu hình engine của chế độ chơi với máy.
@@ -223,5 +355,6 @@ class DesktopSettings {
     temperaturePermille: (plTemperature * 1000).round(),
     eloCutoff: plEloCutoff,
     rootNoise: plNoise,
+    extraUciOptions: plAdv.uciOptions(noise: plNoise),
   );
 }

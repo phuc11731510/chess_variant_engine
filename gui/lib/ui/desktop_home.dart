@@ -29,6 +29,9 @@ class _DesktopHomeState extends State<DesktopHome> {
   late final RepoPaths? _repo = widget.repo ?? RepoPaths.detect();
   KhoMang? _kho;
   List<MangDaTai> _nets = [];
+
+  /// Tăng mỗi lần "Về như sinh dữ liệu": các ô nhập dựng lại với giá trị mới.
+  int _resetGen = 0;
   String? _khoError;
   String? _busy;
   String? _warn;
@@ -46,6 +49,7 @@ class _DesktopHomeState extends State<DesktopHome> {
     super.initState();
     final r = _repo;
     if (r != null) KhoMang.layMangPy = r.layMang;
+    _s.save(); // ghi đủ mọi tham số (kể cả mặc định mới) vào cai_dat.json để chỉnh tay được
     _init();
   }
 
@@ -252,23 +256,116 @@ class _DesktopHomeState extends State<DesktopHome> {
   );
 
   /// Ô nhập số (nguyên hoặc thập phân, >= 0); giá trị hợp lệ mới được ghi qua [onChanged].
-  Widget _numField(String key, num value, void Function(num) onChanged, {bool decimal = false, bool positive = true}) =>
+  /// Ô nhập số (nguyên hoặc thập phân; >= 0, hoặc mọi số nếu [negative]); giá trị hợp lệ mới được ghi qua [onChanged].
+  Widget _numField(String key, num value, void Function(num) onChanged,
+          {bool decimal = false, bool positive = true, bool negative = false, double width = 110}) =>
       SizedBox(
-        width: 110,
+        width: width,
         child: TextFormField(
-          key: ValueKey(key),
+          key: ValueKey('$key#$_resetGen'),
           initialValue: decimal ? _num(value.toDouble()) : '$value',
-          keyboardType: TextInputType.numberWithOptions(decimal: decimal),
-          inputFormatters: [FilteringTextInputFormatter.allow(RegExp(decimal ? r'[0-9.,]' : r'[0-9]'))],
+          keyboardType: TextInputType.numberWithOptions(decimal: decimal, signed: negative),
+          inputFormatters: [
+            FilteringTextInputFormatter.allow(RegExp('[0-9${decimal ? '.,' : ''}${negative ? '-' : ''}]')),
+          ],
           decoration: const InputDecoration(isDense: true, border: OutlineInputBorder()),
           onChanged: (t) {
             final v = decimal ? double.tryParse(t.replaceAll(',', '.')) : int.tryParse(t);
-            if (v == null || v < 0 || (positive && v == 0)) return;
+            if (v == null || (!negative && v < 0) || (positive && v == 0)) return;
             onChanged(v);
             _s.save();
           },
         ),
       );
+
+  /// Ô số nguyên được để trống (= tự động): [onChanged] nhận null khi trống.
+  Widget _optIntField(String key, int? value, void Function(int?) onChanged, String hint) => SizedBox(
+    width: 110,
+    child: TextFormField(
+      key: ValueKey('$key#$_resetGen'),
+      initialValue: value?.toString() ?? '',
+      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+      decoration: InputDecoration(isDense: true, border: const OutlineInputBorder(), hintText: hint),
+      onChanged: (t) {
+        final v = int.tryParse(t);
+        if (t.trim().isNotEmpty && (v == null || v <= 0)) return;
+        onChanged(t.trim().isEmpty ? null : v);
+        _s.save();
+      },
+    ),
+  );
+
+  /// Mục "Nâng cao" của một chế độ: mọi tham số tìm kiếm của [p] (mặc định như sinh dữ liệu), nút về mặc định [reset].
+  Widget _advanced(String key, SearchParams p, VoidCallback reset, {required bool selfPlay}) {
+    Widget real(String label, double v, void Function(double) set, String note, {bool negative = false}) => _row(
+      label,
+      _numField('$key.$label', v, (x) => set(x.toDouble()), decimal: true, positive: false, negative: negative),
+      note: note,
+    );
+    return Theme(
+      data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+      child: ExpansionTile(
+        tilePadding: EdgeInsets.zero,
+        childrenPadding: const EdgeInsets.only(bottom: 8),
+        title: const Text('Nâng cao: tham số tìm kiếm', style: TextStyle(fontSize: 14, color: Colors.white70)),
+        subtitle: const Text('mặc định như lúc sinh dữ liệu; lưu trong cai_dat.json, chỉnh tay được khi app tắt',
+            style: TextStyle(fontSize: 11, color: Colors.white38)),
+        children: [
+          real('cpuct', p.cpuct, (v) => p.cpuct = v, 'hệ số khám phá PUCT: lớn = tìm rộng, nhỏ = đào sâu nước đang tốt'),
+          real('cpuct-factor', p.cpuctFactor, (v) => p.cpuctFactor = v, 'tăng cpuct theo số lượt thăm (0 = cố định)'),
+          real('PolicySoftmaxTemp', p.policyTemp, (v) => p.policyTemp = v, 'nhiệt độ softmax của prior: > 1 phẳng hơn, < 1 nhọn hơn'),
+          real('fpu-value', p.fpuValue, (v) => p.fpuValue = v, 'giá trị gán cho nước chưa thăm (Q, -1..1)', negative: true),
+          real('noise-epsilon', p.noiseEpsilon, (v) => p.noiseEpsilon = v, 'phần nhiễu trộn vào prior ở gốc (khi bật nhiễu)'),
+          real('noise-alpha', p.noiseAlpha, (v) => p.noiseAlpha = v, 'độ nhọn của nhiễu Dirichlet: nhỏ = dồn vào ít nước'),
+          _row('minibatch-size', _optIntField('$key.mb', p.minibatch, (v) => p.minibatch = v, 'tự động'),
+              note: 'số lượt thăm gom một lô; trống = 32 (CPU) / ${LaunchConfig.dmlBatch} (DirectML)'),
+          _row('FixedBatch', _optIntField('$key.fb', p.fixedBatch, (v) => p.fixedBatch = v, 'tự động'),
+              note: 'cỡ lô gửi lên mạng; trống = 16 (CPU) / ${LaunchConfig.dmlBatch} (DirectML)'),
+          _row('nn-cache-size', _numField('$key.cache', p.nnCache, (v) => p.nnCache = v.toInt(), positive: false, width: 130),
+              note: 'số thế giữ đánh giá của mạng trong bộ nhớ đệm (mỗi thế vài KB)'),
+          _row('Giữ cây giữa các nước (ReuseTree)', _switch(p.reuseTree, (x) => p.reuseTree = x)),
+          _row('two-fold-draws', _switch(p.twoFoldDraws, (x) => p.twoFoldDraws = x),
+              note: 'lặp thế 2 lần trong cây tính là hoà'),
+          _row('sticky-endgames', _switch(p.stickyEndgames, (x) => p.stickyEndgames = x),
+              note: 'nút đã biết thắng / thua / hoà chắc chắn giữ nguyên giá trị'),
+          if (selfPlay)
+            _row('Giới hạn ván (nửa nước)', _numField('$key.max', p.maxPlies, (v) => p.maxPlies = v.toInt(), positive: false),
+                note: 'tới đây thì hoà như sinh dữ liệu (400); 0 = không giới hạn'),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 5),
+            child: TextFormField(
+              key: ValueKey('$key.extra#$_resetGen'),
+              initialValue: p.extra,
+              minLines: 2,
+              maxLines: 6,
+              style: const TextStyle(fontFamily: 'Consolas', fontSize: 13),
+              decoration: const InputDecoration(
+                border: OutlineInputBorder(),
+                labelText: 'Tuỳ chọn UCI khác (mỗi dòng: tên = giá trị; gửi sau cùng, ghi đè mọi thứ ở trên)',
+                hintText: 'vd:\nMovesLeftMaxEffect = 0.0345\nsmart-pruning-factor = 0',
+              ),
+              onChanged: (t) {
+                p.extra = t;
+                _s.save();
+              },
+            ),
+          ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              onPressed: () {
+                reset();
+                _resetGen++;
+                _save();
+              },
+              icon: const Icon(Icons.settings_backup_restore),
+              label: const Text('Về như sinh dữ liệu'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _switch(bool v, void Function(bool) onChanged) => Switch(
     value: v,
@@ -382,6 +479,7 @@ class _DesktopHomeState extends State<DesktopHome> {
       icon: const Icon(Icons.play_arrow),
       label: const Text('Bắt đầu xem tự đấu'),
     ),
+    _advanced('sp', _s.spAdv, () => _s.spAdv = SearchParams.selfPlay(), selfPlay: true),
   ]);
 
   Widget _playCard() => _card('Chơi với máy', Icons.sports_esports_outlined, [
@@ -414,6 +512,7 @@ class _DesktopHomeState extends State<DesktopHome> {
       icon: const Icon(Icons.play_arrow),
       label: const Text('Bắt đầu chơi'),
     ),
+    _advanced('pl', _s.plAdv, () => _s.plAdv = SearchParams.play(), selfPlay: false),
   ]);
 
   Widget _logsCard() {

@@ -163,7 +163,7 @@ class _BoardScreenState extends State<BoardScreen> {
       humanIsWhite: widget.config.humanPlaysWhite,
       selfPlay: widget.config.selfPlay,
       replay: _isReplay,
-      maxPlies: widget.config.selfPlay ? LaunchConfig.selfPlayMaxPlies : 0,
+      maxPlies: widget.config.selfPlay ? widget.config.maxPlies : 0,
     );
     _start();
   }
@@ -719,7 +719,7 @@ class _BoardScreenState extends State<BoardScreen> {
                           ),
                           child: Text(
                             controller.plyCutoff
-                                ? 'Hòa (đủ ${LaunchConfig.selfPlayMaxPlies} nửa nước, như self-play)'
+                                ? 'Hòa (đủ ${controller.maxPlies} nửa nước, như self-play)'
                                 : (controller.end != null
                                       ? '${_resultText(controller.result)} · ${controller.end!.reasonText} · '
                                             'còn ${controller.end!.pieces} quân · ${controller.moves.length} nửa nước'
