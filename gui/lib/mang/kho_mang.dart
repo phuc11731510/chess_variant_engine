@@ -10,7 +10,8 @@ import '../platform/android_paths.dart';
 import 'doi_gpu.dart';
 import 'doi_pt.dart';
 
-/// Release chứa `gen<N>.pt` của mọi đời (kho công khai: hỏi API không cần đăng nhập, 60 lần / giờ / địa chỉ IP).
+/// Release chứa `gen<N>.pt` của mọi đời (kho công khai: hỏi API không cần đăng nhập được 60 lần / giờ / địa chỉ IP;
+/// máy tính hỏi bằng token của `gh` nếu có, xem [KhoMang._ghToken]). Tải tệp không tính vào hạn mức này.
 const String kReleaseApi = 'https://api.github.com/repos/phuc11731510/chess_variant_engine';
 const String kReleaseTag = 'NN_Model';
 const String kReleaseDownload = 'https://github.com/phuc11731510/chess_variant_engine/releases/download/NN_Model';
@@ -187,17 +188,58 @@ class KhoMang {
     }
   }
 
+  /// Token GitHub để hỏi API (5000 lần / giờ / tài khoản thay vì 60 lần / giờ / địa chỉ IP, mà IP nhà thì mọi máy
+  /// dùng chung): biến môi trường `GH_TOKEN` / `GITHUB_TOKEN`, không có thì `gh auth token` (máy tính đã đăng nhập
+  /// `gh`). Hỏi một lần mỗi lần chạy app; null = hỏi không đăng nhập. Token chỉ nằm trong bộ nhớ, không ghi ra đâu.
+  static Future<String?>? _token;
+
+  static Future<String?> _ghToken() async {
+    if (Platform.isAndroid) return null;
+    final env = Platform.environment;
+    for (final k in ['GH_TOKEN', 'GITHUB_TOKEN']) {
+      final v = env[k]?.trim();
+      if (v != null && v.isNotEmpty) return v;
+    }
+    try {
+      final r = await Process.run('gh', ['auth', 'token', '--hostname', 'github.com'])
+          .timeout(const Duration(seconds: 10));
+      final t = (r.stdout as String).trim();
+      return r.exitCode == 0 && t.isNotEmpty && !t.contains(RegExp(r'\s')) ? t : null;
+    } catch (_) {
+      return null; // không có gh
+    }
+  }
+
   static Future<Object?> _getJson(HttpClient c, String url) async {
-    final req = await c.getUrl(Uri.parse(url));
-    req.headers.set(HttpHeaders.acceptHeader, 'application/vnd.github+json');
-    req.headers.set(HttpHeaders.userAgentHeader, 'fairyzero-xem');
-    final res = await req.close().timeout(const Duration(seconds: 30));
+    final token = await (_token ??= _ghToken());
+    var res = await _get(c, url, token);
+    if (res.statusCode == 401 && token != null) {
+      // token hết hạn / bị thu hồi: bỏ token cho tới lần chạy sau, hỏi lại không đăng nhập
+      await res.drain<void>();
+      _token = Future.value(null);
+      res = await _get(c, url, null);
+    }
     final body = await res.transform(utf8.decoder).join();
-    if (res.statusCode == 403 || res.statusCode == 429) {
-      throw HttpException('GitHub tạm chặn vì hỏi quá nhiều (60 lần / giờ); thử lại sau ít phút');
+    final left = res.headers.value('x-ratelimit-remaining');
+    if (res.statusCode == 429 || (res.statusCode == 403 && left == '0')) {
+      final reset = int.tryParse(res.headers.value('x-ratelimit-reset') ?? '');
+      final at = reset == null ? null : DateTime.fromMillisecondsSinceEpoch(reset * 1000).toLocal();
+      final when = at == null ? 'ít phút nữa' : '${at.hour}:${at.minute.toString().padLeft(2, '0')}';
+      throw HttpException(token != null
+          ? 'GitHub tạm chặn tài khoản gh vì hỏi quá nhiều (5000 lần / giờ); mở lại được lúc $when'
+          : 'GitHub tạm chặn địa chỉ IP này (60 lần / giờ khi không đăng nhập); mở lại được lúc $when. '
+              'Đăng nhập gh (gh auth login) để hỏi bằng tài khoản');
     }
     if (res.statusCode != 200) throw HttpException('GitHub trả mã ${res.statusCode}');
     return jsonDecode(body);
+  }
+
+  static Future<HttpClientResponse> _get(HttpClient c, String url, String? token) async {
+    final req = await c.getUrl(Uri.parse(url));
+    req.headers.set(HttpHeaders.acceptHeader, 'application/vnd.github+json');
+    req.headers.set(HttpHeaders.userAgentHeader, 'fairyzero-xem');
+    if (token != null) req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+    return req.close().timeout(const Duration(seconds: 30));
   }
 
   /// Tải `gen<N>.pt` rồi đổi thành thư mục mạng; xong thì xoá `.pt`. Huỷ bằng cách huỷ đăng ký luồng.
