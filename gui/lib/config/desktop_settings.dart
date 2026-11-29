@@ -63,6 +63,8 @@ class SearchParams {
   double cpuct;
   double cpuctFactor;
   double policyTemp;
+  /// Hệ số giảm FPU (fpu-strategy reduction, mặc định): nước chưa thăm tính Q = Q nút cha − fpuValue × √(tổng prior các
+  /// nước đã thăm); 0 = Q nút cha (sinh dữ liệu).
   double fpuValue;
   double noiseEpsilon; // chỉ dùng khi bật nhiễu Dirichlet
   double noiseAlpha;
