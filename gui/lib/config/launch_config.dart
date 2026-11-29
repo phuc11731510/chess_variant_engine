@@ -31,7 +31,8 @@ import 'dart:io';
 ///   --temp-cutoff <N>   (tự đấu) chỉ dùng nhiệt độ trong N nửa nước đầu; 0 = cả ván (mặc định 0 như sinh dữ liệu)
 ///   --elo-cutoff <E>    (tự đấu) không bao giờ bốc nước kém hơn nước nhiều lượt thăm nhất quá E Elo (0 = tắt; mặc định
 ///                       70.44 như sinh dữ liệu, --temp-elo-cutoff của engine)
-///   --no-noise          (tự đấu) tắt nhiễu Dirichlet ở gốc (mặc định bật 0.25 như sinh dữ liệu)
+///   --no-noise / --noise  tắt / bật nhiễu Dirichlet ở gốc (mặc định: tự đấu bật 0.25 như sinh dữ liệu, chơi với máy tắt)
+///   (chơi với máy, không --self-play: --temperature mặc định 0 = luôn đi nước tốt nhất; --elo-cutoff có tác dụng khi T > 0)
 ///   --log-dir <thư mục> (tự đấu) nơi ghi nhật ký tu_dau_*.txt (mặc định tu_dau_log trong thư mục hiện hành)
 /// ```
 class LaunchConfig {
@@ -79,8 +80,8 @@ class LaunchConfig {
   /// Tự đấu: nước kém hơn nước nhiều lượt thăm nhất quá chừng này Elo không bao giờ được bốc (0 = tắt).
   final double eloCutoff;
 
-  /// Tự đấu: nhiễu Dirichlet ở gốc (như sinh dữ liệu); false = tìm kiếm không nhiễu.
-  final bool rootNoise;
+  /// Nhiễu Dirichlet ở gốc; null = mặc định của chế độ (tự đấu: bật như sinh dữ liệu; chơi với máy: tắt).
+  final bool? rootNoise;
 
   /// Tự đấu: thư mục ghi nhật ký ván (null = `tu_dau_log` trong thư mục hiện hành).
   final String? logDir;
@@ -104,7 +105,7 @@ class LaunchConfig {
     this.temperaturePermille,
     this.tempCutoffPly,
     this.eloCutoff = trainingEloCutoff,
-    this.rootNoise = true,
+    this.rootNoise,
     this.logDir,
   });
 
@@ -117,17 +118,22 @@ class LaunchConfig {
         (name, '$tempCutoffPly')
       else if (name == 'TempEloCutoff')
         (name, '$eloCutoff')
-      else if (name == 'noise-epsilon' && !rootNoise)
+      else if (name == 'noise-epsilon' && rootNoise == false)
         (name, '0')
       else
         (name, value),
   ];
 
-  /// Chơi với máy: tham số tìm kiếm như lúc sinh dữ liệu ([trainingUciOptions]: mạng học với chúng), nhưng luôn chọn
-  /// nước nhiều lượt thăm nhất (nhiệt độ 0), không nhiễu Dirichlet, và giữ cây tìm kiếm giữa các nước.
-  static List<(String, String)> get playUciOptions => [
+  /// Chơi với máy: tham số tìm kiếm như lúc sinh dữ liệu ([trainingUciOptions]: mạng học với chúng) và giữ cây tìm kiếm
+  /// giữa các nước; nhiệt độ mặc định 0 (luôn đi nước nhiều lượt thăm nhất), nhiễu Dirichlet mặc định tắt. Với nhiệt độ > 0
+  /// máy bốc nước như tự đấu, không bao giờ bốc nước kém hơn nước nhiều lượt thăm nhất quá [eloCutoff] Elo.
+  List<(String, String)> get playUciOptions => [
     for (final (name, value) in trainingUciOptions)
-      if (name == 'Temperature' || name == 'noise-epsilon')
+      if (name == 'Temperature')
+        (name, '${temperaturePermille ?? 0}')
+      else if (name == 'TempEloCutoff')
+        (name, '$eloCutoff')
+      else if (name == 'noise-epsilon' && rootNoise != true)
         (name, '0')
       else if (name == 'ReuseTree')
         (name, 'true')
@@ -207,7 +213,7 @@ class LaunchConfig {
     int? tempPermille;
     int? tempCutoff;
     double eloCutoff = trainingEloCutoff;
-    bool noise = true;
+    bool? noise;
     String? logDir;
 
     String? valueAfter(int i) => (i + 1 < args.length) ? args[i + 1] : null;
@@ -319,6 +325,9 @@ class LaunchConfig {
           break;
         case '--no-noise':
           noise = false;
+          break;
+        case '--noise':
+          noise = true;
           break;
         case '--log-dir':
           final v = valueAfter(i);

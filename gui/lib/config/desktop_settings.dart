@@ -82,6 +82,11 @@ class DesktopSettings {
   bool plWhite;
   bool plRandomStart;
 
+  /// Chơi với máy: nhiệt độ chọn nước (0 = luôn đi nước tốt nhất), ngưỡng Elo (chỉ có tác dụng khi nhiệt độ > 0), nhiễu.
+  double plTemperature;
+  double plEloCutoff;
+  bool plNoise;
+
   DesktopSettings({
     this.provider = 'dml',
     this.netGen,
@@ -97,6 +102,9 @@ class DesktopSettings {
     this.plMs = 5000,
     this.plWhite = true,
     this.plRandomStart = true,
+    this.plTemperature = 0,
+    this.plEloCutoff = LaunchConfig.trainingEloCutoff,
+    this.plNoise = false,
   });
 
   Map<String, Object?> toJson() => {
@@ -114,6 +122,9 @@ class DesktopSettings {
     'plMs': plMs,
     'plWhite': plWhite,
     'plRandomStart': plRandomStart,
+    'plTemperature': plTemperature,
+    'plEloCutoff': plEloCutoff,
+    'plNoise': plNoise,
   };
 
   /// Đọc lại từ [j]; khoá thiếu / sai kiểu giữ mặc định.
@@ -148,6 +159,9 @@ class DesktopSettings {
       plMs: posInt('plMs', d.plMs),
       plWhite: pick<bool>('plWhite', d.plWhite),
       plRandomStart: pick<bool>('plRandomStart', d.plRandomStart),
+      plTemperature: nonNeg('plTemperature', d.plTemperature),
+      plEloCutoff: nonNeg('plEloCutoff', d.plEloCutoff),
+      plNoise: pick<bool>('plNoise', d.plNoise),
     );
   }
 
@@ -206,5 +220,8 @@ class DesktopSettings {
     movetimeMs: plMode == ThinkMode.time ? plMs : null,
     humanPlaysWhite: plWhite,
     startFen: startFen,
+    temperaturePermille: (plTemperature * 1000).round(),
+    eloCutoff: plEloCutoff,
+    rootNoise: plNoise,
   );
 }
