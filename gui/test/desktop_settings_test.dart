@@ -33,7 +33,7 @@ void main() {
   });
 
   test('chơi với máy: tham số như sinh dữ liệu, nhưng nhiệt độ 0, không nhiễu, giữ cây', () {
-    final o = _opts(LaunchConfig.playUciOptions);
+    final o = _opts(DesktopSettings().playConfig(engine: 'e', model: 'm').playUciOptions);
     expect(o['Temperature'], '0');
     expect(o['noise-epsilon'], '0');
     expect(o['ReuseTree'], 'true');
@@ -41,6 +41,18 @@ void main() {
     expect(o['PolicySoftmaxTemp'], '1.0');
     final c = DesktopSettings(plWhite: false, plMode: ThinkMode.time, plMs: 3000).playConfig(engine: 'e', model: 'm');
     expect((c.humanPlaysWhite, c.selfPlay, c.movetimeMs, c.visits), (false, false, 3000, null));
+    final legacy = _opts(LaunchConfig.fromArgs(['--visits', '50']).playUciOptions);
+    expect((legacy['Temperature'], legacy['noise-epsilon']), ('0', '0'), reason: 'cờ dòng lệnh cũ: vẫn nước tốt nhất, không nhiễu');
+  });
+
+  test('chơi với máy: tự đặt nhiệt độ, ngưỡng Elo 50, nhiễu', () {
+    final s = DesktopSettings(plTemperature: 0.3, plEloCutoff: 50, plNoise: true);
+    final o = _opts(s.playConfig(engine: 'e', model: 'm').playUciOptions);
+    expect((o['Temperature'], o['TempEloCutoff'], o['noise-epsilon'], o['ReuseTree']), ('300', '50.0', '0.25', 'true'));
+    final r = DesktopSettings.fromJson(s.toJson());
+    expect((r.plTemperature, r.plEloCutoff, r.plNoise), (0.3, 50.0, true));
+    final d = DesktopSettings();
+    expect((d.plTemperature, d.plEloCutoff, d.plNoise), (0.0, 70.44, false));
   });
 
   test('JSON: lưu rồi đọc lại; khoá thiếu / sai kiểu giữ mặc định', () {

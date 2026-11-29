@@ -98,7 +98,7 @@ class UciProcessEngine implements EngineService, SearchLogSource {
         dir: config.logDir,
       );
     } else if (config.replayPath == null && config.replayDir == null) {
-      for (final (name, value) in LaunchConfig.playUciOptions) {
+      for (final (name, value) in config.playUciOptions) {
         _send('setoption name $name value $value');
       }
     }

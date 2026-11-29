@@ -142,7 +142,9 @@ class _DesktopHomeState extends State<DesktopHome> {
     if (!mounted) return;
     final cfg = _s.playConfig(engine: _engine!, model: net.desktopOnnx, startFen: fen);
     final title = 'Chơi với máy · bạn cầm ${_s.plWhite ? 'Trắng' : 'Đen'} · gen${net.gen} · $_providerText · '
-        'máy nghĩ ${_think(_s.plMode, _s.plVisits, _s.plMs)} · ${fen == null ? 'thế chuẩn' : 'thế ngẫu nhiên'}';
+        'máy nghĩ ${_think(_s.plMode, _s.plVisits, _s.plMs)} · T ${_num(_s.plTemperature)}'
+        '${_s.plTemperature > 0 ? ' · bỏ nước kém quá ${_s.plEloCutoff > 0 ? '${_num(_s.plEloCutoff)} Elo' : '(tắt)'}' : ''}'
+        '${_s.plNoise ? ' · có nhiễu' : ''} · ${fen == null ? 'thế chuẩn' : 'thế ngẫu nhiên'}';
     _open(
       BoardScreen(
         key: UniqueKey(),
@@ -354,16 +356,24 @@ class _DesktopHomeState extends State<DesktopHome> {
     ]);
   }
 
+  /// Ba dòng chọn nước chung của hai chế độ: nhiệt độ, ngưỡng Elo, nhiễu Dirichlet.
+  List<Widget> _choiceRows(String key, double temp, void Function(double) setTemp, double elo,
+      void Function(double) setElo, bool noise, void Function(bool) setNoise) => [
+    _row('Nhiệt độ chọn nước', _numField('${key}T', temp, (v) => setTemp(v.toDouble()), decimal: true, positive: false),
+        note: '0 = luôn đi nước nhiều lượt thăm nhất; > 0 = bốc nước theo số lượt thăm^(1/T); sinh dữ liệu: 0,5 cả ván'),
+    _row('Bỏ nước kém hơn nước tốt nhất quá (Elo)',
+        _numField('${key}E', elo, (v) => setElo(v.toDouble()), decimal: true, positive: false),
+        note: 'chỉ có tác dụng khi nhiệt độ > 0: không bao giờ bốc nước kém hơn nước nhiều lượt thăm nhất quá chừng này '
+            'Elo; 0 = tắt; sinh dữ liệu: ${_num(LaunchConfig.trainingEloCutoff)}'),
+    _row('Nhiễu Dirichlet ở gốc', _switch(noise, setNoise),
+        note: 'sinh dữ liệu có nhiễu (0,25); tắt để máy tìm kiếm tốt nhất'),
+  ];
+
   Widget _selfPlayCard() => _card('Xem tự đấu', Icons.smart_toy_outlined, [
     _thinkRow('Máy nghĩ mỗi nước', _s.spMode, _s.spVisits, _s.spMs, (m) => _s.spMode = m, (v) => _s.spVisits = v,
         (v) => _s.spMs = v, 'sp'),
-    _row('Nhiệt độ chọn nước', _numField('spT', _s.spTemperature, (v) => _s.spTemperature = v.toDouble(),
-        decimal: true, positive: false), note: '0 = luôn đi nước nhiều lượt thăm nhất; sinh dữ liệu: 0,5 cả ván'),
-    _row('Bỏ nước kém hơn nước tốt nhất quá (Elo)', _numField('spE', _s.spEloCutoff,
-        (v) => _s.spEloCutoff = v.toDouble(), decimal: true, positive: false),
-        note: '0 = tắt; sinh dữ liệu: ${_num(LaunchConfig.trainingEloCutoff)}'),
-    _row('Nhiễu Dirichlet ở gốc', _switch(_s.spNoise, (x) => _s.spNoise = x),
-        note: 'sinh dữ liệu có nhiễu (0,25); tắt để xem mạng đánh tốt nhất'),
+    ..._choiceRows('sp', _s.spTemperature, (v) => _s.spTemperature = v, _s.spEloCutoff, (v) => _s.spEloCutoff = v,
+        _s.spNoise, (x) => _s.spNoise = x),
     _row('Thế khởi đầu ngẫu nhiên', _switch(_s.spRandomStart, (x) => _s.spRandomStart = x),
         note: 'như sinh dữ liệu và arena (sinh_the_khoi_dau.py); tắt = thế chuẩn'),
     const SizedBox(height: 6),
@@ -391,10 +401,12 @@ class _DesktopHomeState extends State<DesktopHome> {
     ),
     _thinkRow('Máy nghĩ mỗi nước', _s.plMode, _s.plVisits, _s.plMs, (m) => _s.plMode = m, (v) => _s.plVisits = v,
         (v) => _s.plMs = v, 'pl'),
+    ..._choiceRows('pl', _s.plTemperature, (v) => _s.plTemperature = v, _s.plEloCutoff, (v) => _s.plEloCutoff = v,
+        _s.plNoise, (x) => _s.plNoise = x),
     _row('Thế khởi đầu ngẫu nhiên', _switch(_s.plRandomStart, (x) => _s.plRandomStart = x)),
     const Padding(
       padding: EdgeInsets.only(top: 2, bottom: 6),
-      child: Text('Máy tìm kiếm như lúc sinh dữ liệu nhưng luôn đi nước tốt nhất, không nhiễu, giữ cây giữa các nước.',
+      child: Text('Máy tìm kiếm với tham số như lúc sinh dữ liệu và giữ cây giữa các nước. Mặc định: nhiệt độ 0, không nhiễu.',
           style: TextStyle(color: Colors.white38, fontSize: 12)),
     ),
     FilledButton.icon(
