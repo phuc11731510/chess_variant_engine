@@ -37,7 +37,8 @@ Mở app **không kèm chế độ** ở dòng lệnh (hoặc `--tu-dau`) là v�
   giữ cây giữa các nước, `two-fold-draws`, `sticky-endgames`, giới hạn ván tự đấu (400 nửa nước), và ô "Tuỳ chọn UCI khác" (mỗi
   dòng `tên = giá trị`, gửi sau cùng). Mặc định như lúc sinh dữ liệu; nút "Về như sinh dữ liệu". Chơi với máy có thêm nhiệt độ,
   ngưỡng Elo (chỉ có tác dụng khi nhiệt độ > 0) và nhiễu như Xem tự đấu.
-- **Xem lại ván tự đấu:** 8 nhật ký gần nhất trong `tu_dau_log`. Ván trong dữ liệu huấn luyện vẫn mở bằng `xem_lai.bat`.
+- **Lưu ván chơi:** mỗi ván chơi với máy ghi vào `choi_log\choi_<ngày giờ>.txt` NGAY SAU MỖI NƯỚC (đóng app giữa chừng vẫn còn đủ các nước): nước của bạn, nước của máy kèm lần tìm của nó (8 nước nhiều lượt nhất, Q, prior), hết ván thêm dòng `# kết quả: ...`.
+- **Xem lại ván:** 12 nhật ký gần nhất, cả ván tự đấu (`tu_dau_log`) lẫn ván chơi (`choi_log`, ván cầm Đen mở với bàn lật). Ván trong dữ liệu huấn luyện vẫn mở bằng `xem_lai.bat`.
 
 Cài đặt được nhớ ở `%LOCALAPPDATA%\FairyZero\cai_dat.json` (mở app là ghi đủ mọi tham số, kể cả phần nâng cao `spNangCao` / `plNangCao`; chỉnh tay khi app TẮT, khoá sai kiểu thì dùng mặc định). Engine: `custom_engine\build-dml\custom_engine.exe` (tự tìm từ chỗ đặt
 app; build lại sau mỗi lần đổi luật: `ninja -C custom_engine\build-dml custom_engine.exe` trong shell MSYS2 ucrt64). Các cờ dòng lệnh

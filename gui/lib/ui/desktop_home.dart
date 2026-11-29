@@ -144,7 +144,7 @@ class _DesktopHomeState extends State<DesktopHome> {
     if (net == null || _busy != null) return;
     final fen = await _startFen(_s.plRandomStart);
     if (!mounted) return;
-    final cfg = _s.playConfig(engine: _engine!, model: net.desktopOnnx, startFen: fen);
+    final cfg = _s.playConfig(engine: _engine!, model: net.desktopOnnx, startFen: fen, logDir: _repo?.playLogDir);
     final title = 'Chơi với máy · bạn cầm ${_s.plWhite ? 'Trắng' : 'Đen'} · gen${net.gen} · $_providerText · '
         'máy nghĩ ${_think(_s.plMode, _s.plVisits, _s.plMs)} · T ${_num(_s.plTemperature)}'
         '${_s.plTemperature > 0 ? ' · bỏ nước kém quá ${_s.plEloCutoff > 0 ? '${_num(_s.plEloCutoff)} Elo' : '(tắt)'}' : ''}'
@@ -166,22 +166,35 @@ class _DesktopHomeState extends State<DesktopHome> {
       setState(() => _warn = 'Không thấy engine: $_engine');
       return;
     }
+    // Ván chơi mà bạn cầm Đen (dòng đầu nhật ký ghi "bạn cầm Đen"): lật bàn như lúc chơi.
+    var black = false;
+    try {
+      black = _isPlayLog(f) && f.readAsLinesSync().take(3).any((l) => l.contains('bạn cầm Đen'));
+    } catch (_) {}
     // Xem lại chỉ cần luật của engine; mạng (nếu có) để engine khởi động như mọi lần, chạy bằng CPU.
-    final cfg = LaunchConfig(enginePath: _engine!, modelPath: _net?.desktopOnnx, provider: 'cpu', replayPath: f.path);
-    _open(BoardScreen(key: UniqueKey(), config: cfg, desktopBar: true, title: 'Xem lại · ${tenTep(f.path)}'));
+    final cfg = LaunchConfig(enginePath: _engine!, modelPath: _net?.desktopOnnx, provider: 'cpu', replayPath: f.path,
+        humanPlaysWhite: !black);
+    final kind = _isPlayLog(f) ? 'ván chơi' : 'ván tự đấu';
+    _open(BoardScreen(key: UniqueKey(), config: cfg, desktopBar: true, title: 'Xem lại $kind · ${tenTep(f.path)}'));
   }
 
-  /// Các nhật ký tự đấu gần đây nhất (tu_dau_log/tu_dau_*.txt).
+  static bool _isPlayLog(File f) => tenTep(f.path).startsWith('choi_');
+
+  /// Các nhật ký gần đây nhất: ván tự đấu (tu_dau_log/tu_dau_*.txt) và ván chơi với máy (choi_log/choi_*.txt).
   List<File> _recentLogs() {
-    final dir = _repo == null ? null : Directory(_repo.logDir);
-    if (dir == null || !dir.existsSync()) return const [];
-    final fs = dir
-        .listSync()
-        .whereType<File>()
-        .where((f) => RegExp(r'^tu_dau_.*\.txt$').hasMatch(tenTep(f.path)))
-        .toList()
-      ..sort((a, b) => b.lastModifiedSync().compareTo(a.lastModifiedSync()));
-    return fs.take(8).toList();
+    final r = _repo;
+    if (r == null) return const [];
+    final fs = <File>[];
+    for (final (dir, prefix) in [(r.logDir, 'tu_dau_'), (r.playLogDir, 'choi_')]) {
+      final d = Directory(dir);
+      if (!d.existsSync()) continue;
+      fs.addAll(d.listSync().whereType<File>().where((f) {
+        final n = tenTep(f.path);
+        return n.startsWith(prefix) && n.endsWith('.txt');
+      }));
+    }
+    fs.sort((a, b) => b.lastModifiedSync().compareTo(a.lastModifiedSync()));
+    return fs.take(12).toList();
   }
 
   // ---------------- giao diện ----------------
@@ -526,17 +539,17 @@ class _DesktopHomeState extends State<DesktopHome> {
       return '${two(t.day)}/${two(t.month)} ${two(t.hour)}:${two(t.minute)}';
     }
 
-    return _card('Xem lại ván tự đấu', Icons.history, [
+    return _card('Xem lại ván', Icons.history, [
       if (logs.isEmpty)
-        const Text('Chưa có ván tự đấu nào trong tu_dau_log.', style: TextStyle(color: Colors.white54))
+        const Text('Chưa có ván nào (tự đấu: tu_dau_log, chơi với máy: choi_log).', style: TextStyle(color: Colors.white54))
       else
         for (final f in logs)
           ListTile(
             dense: true,
             contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.description_outlined, size: 20),
+            leading: Icon(_isPlayLog(f) ? Icons.sports_esports_outlined : Icons.smart_toy_outlined, size: 20),
             title: Text(tenTep(f.path)),
-            subtitle: Text(when(f)),
+            subtitle: Text('${_isPlayLog(f) ? 'Chơi với máy' : 'Tự đấu'} · ${when(f)}'),
             onTap: () => _openLog(f),
           ),
       const Text('Ván trong dữ liệu huấn luyện: xem_lai.bat <thư mục / gói>.',

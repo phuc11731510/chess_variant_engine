@@ -111,6 +111,10 @@ class SearchRecord {
       final h = _header.firstMatch(line);
       if (h != null) {
         flush();
+        if (line.contains('· người)')) {
+          ply = null; // nước của người (nhật ký chơi với máy): không có lần tìm
+          continue;
+        }
         ply = int.parse(h.group(1)!) - 1;
         best = h.group(2)!;
         pos = '';

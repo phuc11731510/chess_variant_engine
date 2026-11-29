@@ -13,7 +13,7 @@ import 'self_play_log.dart';
 /// Mọi output engine được đọc **bất đồng bộ** qua một Stream (không khựng UI).
 /// Mẫu request→response: gửi lệnh rồi `await` dòng phản hồi thoả điều kiện. Vì
 /// engine xử lý lệnh tuần tự trên một luồng đọc, ta gửi/đợi tuần tự là an toàn.
-class UciProcessEngine implements EngineService, SearchLogSource {
+class UciProcessEngine implements EngineService, SearchLogSource, GameLogSink {
   final LaunchConfig config;
 
   Process? _proc;
@@ -38,6 +38,10 @@ class UciProcessEngine implements EngineService, SearchLogSource {
   final Map<int, String> _lastInfo = {};
   final List<String> _lastStats = [];
   SearchRecord? _lastSearch;
+
+  /// Chơi với máy: nước engine vừa chọn ở [bestMove] (chưa áp); nước áp vào mà khác nó là nước của người.
+  String? _engineMove;
+  bool get _playing => !config.selfPlay && config.replayPath == null && config.replayDir == null;
 
   UciProcessEngine(this.config, {this.verbose = false});
 
@@ -97,10 +101,20 @@ class UciProcessEngine implements EngineService, SearchLogSource {
         'options ${config.selfPlayUciOptions.map((o) => "${o.$1}=${o.$2}").join(" ")}',
         dir: config.logDir,
       );
-    } else if (config.replayPath == null && config.replayDir == null) {
+    } else if (_playing) {
       for (final (name, value) in config.playUciOptions) {
         _send('setoption name $name value $value');
       }
+      // Nhật ký ván chơi (choi_log/choi_*.txt): mỗi nước, lần tìm của máy (8 nước nhiều lượt tìm nhất, chỉ để ghi).
+      _send('setoption name MultiPV value 8');
+      _send('setoption name RootStats value true');
+      _log = SelfPlayLog(
+        '# chơi với máy ${DateTime.now().toIso8601String()} · bạn cầm ${config.humanPlaysWhite ? "Trắng" : "Đen"} · '
+        'model ${config.modelPath} · provider ${config.provider} · ${config.thinkSummary} · options '
+        '${[...config.playUciOptions, ...config.extraUciOptions].map((o) => "${o.$1}=${o.$2}").join(" ")}',
+        dir: config.logDir ?? 'choi_log',
+        prefix: 'choi',
+      );
     }
     // GPU qua DirectML: lô 64 (đo 2026-11-29, Iris Xe, mạng xuất từ train.py: 177 lượt / giây ở lô 64, 141 ở lô 32 như
     // sinh dữ liệu). Cỡ lô chỉ đổi thứ tự lượt thăm được gom, không đổi cách tìm kiếm.
@@ -139,6 +153,10 @@ class UciProcessEngine implements EngineService, SearchLogSource {
   @override
   Future<void> applyMove(String uci) async {
     _ensureStarted();
+    if (_playing && uci != _engineMove) {
+      _log?.humanEntry(ply: _moves.length, positionCmd: _positionCmd(), move: uci);
+    }
+    _engineMove = null;
     _moves.add(uci);
     _sendPosition();
     await _syncReady();
@@ -201,6 +219,7 @@ class UciProcessEngine implements EngineService, SearchLogSource {
     );
     final parts = line.trim().split(RegExp(r'\s+'));
     final best = parts.length > 1 ? parts[1] : '0000';
+    _engineMove = best;
     if (_log != null) {
       _lastSearch = SearchRecord(
         ply: _moves.length,
@@ -219,6 +238,9 @@ class UciProcessEngine implements EngineService, SearchLogSource {
     );
     return best;
   }
+
+  @override
+  void noteResult(String text) => _log?.result(text);
 
   @override
   Future<void> dispose() async {

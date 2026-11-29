@@ -522,7 +522,30 @@ class GameController extends ChangeNotifier {
     result = await engine.gameResult();
     selected = null;
     targets = {};
+    _noteEnd(fen);
     notifyListeners();
+  }
+
+  bool _endNoted = false;
+
+  /// Hết ván (luật, hoặc đủ [maxPlies] khi tự đấu): ghi một dòng kết quả vào nhật ký của engine (nếu có), một lần.
+  void _noteEnd(String fen) {
+    if (_endNoted || replay || !gameOver) return;
+    final Object e = engine; // GameLogSink không phải kiểu con của EngineService
+    if (e is! GameLogSink) return;
+    _endNoted = true;
+    if (plyCutoff) {
+      e.noteResult('hoà (đủ $maxPlies nửa nước) · ${moves.length} nửa nước');
+      return;
+    }
+    final who = switch (result) {
+      GameResult.white => 'Trắng thắng',
+      GameResult.black => 'Đen thắng',
+      GameResult.draw => 'Hoà',
+      GameResult.undecided => '?',
+    };
+    final g = GameEnd.of(fen, result, legal.length);
+    e.noteResult('$who · ${g.reasonText} · ${moves.length} nửa nước · thế cuối $fen');
   }
 
   @override

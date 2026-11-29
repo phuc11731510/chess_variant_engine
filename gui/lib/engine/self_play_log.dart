@@ -1,19 +1,21 @@
 import 'dart:io';
 
-/// Nhật ký ván tự đấu: mỗi nước engine đi, ghi đúng lệnh `position` đã gửi (có đủ
+/// Nhật ký một ván (tự đấu, hoặc chơi với máy): mỗi nước engine đi, ghi đúng lệnh `position` đã gửi (có đủ
 /// dãy nước từ thế gốc nên dựng lại được thế, kể cả bộ đếm luật 50 nước), số lượt
 /// tìm / tốc độ thật, và vài nước tốt nhất engine đã cân nhắc (điểm + biến chính).
-/// Ghi vào `tu_dau_log/tu_dau_<thời điểm>.txt` trong thư mục hiện hành; lỗi ghi tệp
-/// không bao giờ làm hỏng ván.
+/// Chơi với máy: mỗi nước của người cũng một mục ([humanEntry], tiêu đề có "người", không có lần tìm), và khi hết
+/// ván một dòng `# kết quả: ...` ([result]). Ghi ngay sau mỗi nước (đóng app giữa chừng vẫn còn đủ các nước đã đi)
+/// vào `<dir>/<prefix>_<thời điểm>.txt` (mặc định `tu_dau_log/tu_dau_...`); lỗi ghi tệp không bao giờ làm hỏng ván.
 class SelfPlayLog {
   final String header;
 
-  /// Thư mục ghi (null = `tu_dau_log` trong thư mục hiện hành).
+  /// Thư mục ghi (null = `tu_dau_log` trong thư mục hiện hành) và tiền tố tên tệp.
   final String? dir;
+  final String prefix;
   File? _file;
   bool _failed = false;
 
-  SelfPlayLog(this.header, {this.dir});
+  SelfPlayLog(this.header, {this.dir, this.prefix = 'tu_dau'});
 
   /// Đường dẫn tệp (null nếu chưa ghi gì hoặc không ghi được).
   String? get path => _file?.path;
@@ -44,12 +46,31 @@ class SelfPlayLog {
     }
   }
 
+  /// Nước [move] của NGƯỜI ở nửa nước [ply] (0 = nước đầu) từ thế [positionCmd]; không có lần tìm.
+  void humanEntry({required int ply, required String positionCmd, required String move}) =>
+      _write('--- nửa nước ${ply + 1} (${ply.isEven ? "trắng" : "đen"} đi · người) → $move\n$positionCmd\n');
+
+  /// Dòng kết quả khi hết ván (chỉ ghi nếu tệp đã có nước nào).
+  void result(String text) {
+    if (_file != null) _write('# kết quả: $text\n');
+  }
+
+  void _write(String text) {
+    if (_failed) return;
+    try {
+      _file ??= _open();
+      _file!.writeAsStringSync(text, mode: FileMode.append, flush: true);
+    } catch (_) {
+      _failed = true;
+    }
+  }
+
   File _open() {
     final dir = Directory(this.dir ?? 'tu_dau_log')..createSync(recursive: true);
     final t = DateTime.now();
     String two(int v) => v.toString().padLeft(2, '0');
     final name =
-        'tu_dau_${t.year}${two(t.month)}${two(t.day)}_${two(t.hour)}${two(t.minute)}${two(t.second)}.txt';
+        '${prefix}_${t.year}${two(t.month)}${two(t.day)}_${two(t.hour)}${two(t.minute)}${two(t.second)}.txt';
     final f = File('${dir.path}${Platform.pathSeparator}$name');
     f.writeAsStringSync('$header\n');
     return f;
