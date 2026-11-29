@@ -432,7 +432,7 @@ class _SearchPanelState extends State<SearchPanel> {
       } else if (!widget.compact) {
         children.add(
           _note(
-            'P = prior trong cây (tự đấu: 0.75·mạng + 0.25·nhiễu Dirichlet ở gốc); '
+            'P = prior trong cây (khi bật nhiễu Dirichlet ở gốc, như sinh dữ liệu: 0.75·mạng + 0.25·nhiễu; tắt nhiễu thì P = Pnet); '
             'Pnet = prior thô của mạng, trước nhiễu.',
           ),
         );

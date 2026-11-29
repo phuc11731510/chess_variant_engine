@@ -41,7 +41,7 @@ void main() {
     final colored = RegExp(r'^(white|black)-.*\.svg$');
     for (final e in Directory('assets/pieces').listSync()) {
       final name = e.uri.pathSegments.last;
-      if (!colored.hasMatch(name)) continue; // *-promotion.svg: ảnh dùng riêng, không phải quân trên bàn
+      if (!colored.hasMatch(name)) continue; // tệp không phải ảnh quân (không theo mẫu tên)
       expect(expected, contains(name), reason: '$name không thuộc quân nào của biến thể');
     }
   });

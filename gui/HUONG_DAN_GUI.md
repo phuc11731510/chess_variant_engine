@@ -1,9 +1,7 @@
 # Hướng dẫn BUILD & SỬ DỤNG GUI FairyZero
 
 > Giao diện đồ hoạ (Flutter, Windows; Android chỉ để XEM ván huấn luyện, xem mục 8) cho engine cờ biến thể 10×10. Cách dùng chính là **xem mạng tự
-> đấu** (`--self-play`, xem `xem_tu_dau.bat`) và **xem lại ván đã lưu** (`--replay`, xem `xem_lai.bat`);
-> chơi trực tiếp với máy (chạm-chạm, kéo-thả, bảng chọn phong cấp, lật bàn khi cầm Đen) vẫn chạy nhưng
-> không được chăm kỹ. Số chiếu còn lại in trên quân Hoàng gia, cửa sổ khoá tỉ lệ vuông.
+> đấu** và **chơi với máy** từ màn hình chính (mục 0), và **xem lại ván đã lưu** (`--replay`, xem `xem_lai.bat`). Số chiếu còn lại in trên quân Hoàng gia, cửa sổ khoá tỉ lệ vuông.
 >
 > **Bộ quân (12 loại, khớp `custom_engine/src/app/variant_setup.cc`):** Tốt `p`, Mã `n`, Tượng `b`, Xe `r`,
 > Hậu `q`, Hoàng gia `k` (quân royal), Centaur `m`, Wildebeest `v`, Alibaba `y`, Sergeant `s`, Pháo `c`,
@@ -11,17 +9,34 @@
 
 ---
 
-## 0. Tóm tắt nhanh (chạy trong 30 giây)
+## 0. Tóm tắt nhanh (máy tính, từ 2026-11-29)
 
 ```powershell
 cd D:\chess_variant\gui
 flutter build windows --release
-.\build\windows\x64\runner\Release\fairyzero_gui.exe `
-    --engine "D:\chess_variant\custom_engine\build-dml\custom_engine.exe" `
-    --model  "D:\chess_variant\custom_engine\dist\FairyZero\models\12bx144fx8s_3.onnx" `
-    --provider dml --movetime 5000
+D:\chess_variant\fz_gui.bat          # màn hình chính
+D:\chess_variant\xem_tu_dau.bat      # mở thẳng "Xem tự đấu" với cài đặt đã lưu
 ```
-→ Mở cửa sổ bàn cờ, bạn cầm Trắng, chơi với máy. **Bắt buộc có `--engine` và `--model`** thì máy mới đi.
+Mở app **không kèm chế độ** ở dòng lệnh (hoặc `--tu-dau`) là vào **màn hình chính**:
+
+- **Mạng:** Kho mạng như app Android: tải `gen<N>.pt` mới nhất từ Release, đổi ngay trên máy (khung ONNX); nếu có `py -3` (torch +
+  onnx) thì xuất thêm `gen<N>.onnx` bằng chính hàm của `train.py` (`lay_mang.py onnx`, ~40 giây): đồ thị có gộp phép tính, trên
+  DirectML (Iris Xe) nhanh hơn khung ~40%. Kho ở `%LOCALAPPDATA%\FairyZero\mang`. Chọn đời, xoá đời.
+- **Chạy mạng bằng** GPU (DirectML, lô 64) hoặc CPU. Đo 2026-11-29 (Iris Xe, gen268, bản gộp): ~150–180 lượt / giây, nên 8000 lượt
+  mất khoảng 45–55 giây mỗi nước.
+- **Xem tự đấu:** số lượt thăm hoặc thời gian mỗi nước (mặc định 8000 lượt), nhiệt độ (0,5 cả ván), bỏ nước kém hơn nước nhiều lượt
+  thăm nhất quá N Elo (70,44 như sinh dữ liệu; engine chọn nước bằng chính hàm `SelectMoveEdge` của tự đấu, tuỳ chọn UCI
+  `TempEloCutoff`), nhiễu Dirichlet (mặc định TẮT để xem mạng đánh tốt nhất), thế khởi đầu ngẫu nhiên (`sinh_the_khoi_dau.py`, cần
+  `py -3`). Thanh trên: về màn hình chính, Tạm dừng / Tiếp tục (Space), Ván mới, bảng tìm kiếm (L; cần cửa sổ rộng hơn bàn: phóng
+  to cửa sổ). Ván ghi vào `tu_dau_log\tu_dau_*.txt`.
+- **Chơi với máy:** cầm Trắng / Đen, máy nghĩ theo số lượt thăm hoặc thời gian cố định, thế ngẫu nhiên / chuẩn. Máy tìm kiếm như lúc
+  sinh dữ liệu nhưng luôn đi nước tốt nhất (nhiệt độ 0), không nhiễu, giữ cây giữa các nước. Thanh nước đi dưới bàn (bấm để xem lại,
+  End = về thế hiện tại), Ván mới. Bảng phong cấp dùng ảnh quân trên bàn.
+- **Xem lại ván tự đấu:** 8 nhật ký gần nhất trong `tu_dau_log`. Ván trong dữ liệu huấn luyện vẫn mở bằng `xem_lai.bat`.
+
+Cài đặt được nhớ ở `%LOCALAPPDATA%\FairyZero\cai_dat.json`. Engine: `custom_engine\build-dml\custom_engine.exe` (tự tìm từ chỗ đặt
+app; build lại sau mỗi lần đổi luật: `ninja -C custom_engine\build-dml custom_engine.exe` trong shell MSYS2 ucrt64). Các cờ dòng lệnh
+cũ (`--self-play`, `--replay`, `--replay-dir`, `--start-fen`, ...) vẫn mở thẳng bàn cờ như trước (mục 3).
 
 ---
 

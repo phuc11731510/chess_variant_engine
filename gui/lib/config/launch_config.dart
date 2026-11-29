@@ -29,6 +29,10 @@ import 'dart:io';
 ///   --replay-game <N>   (với --replay-dir) ván mở đầu có `so` = N (mặc định: ván đầu bảng)
 ///   --temperature <T>   (tự đấu) nhiệt độ chọn nước (mặc định 0.5 như sinh dữ liệu)
 ///   --temp-cutoff <N>   (tự đấu) chỉ dùng nhiệt độ trong N nửa nước đầu; 0 = cả ván (mặc định 0 như sinh dữ liệu)
+///   --elo-cutoff <E>    (tự đấu) không bao giờ bốc nước kém hơn nước nhiều lượt thăm nhất quá E Elo (0 = tắt; mặc định
+///                       70.44 như sinh dữ liệu, --temp-elo-cutoff của engine)
+///   --no-noise          (tự đấu) tắt nhiễu Dirichlet ở gốc (mặc định bật 0.25 như sinh dữ liệu)
+///   --log-dir <thư mục> (tự đấu) nơi ghi nhật ký tu_dau_*.txt (mặc định tu_dau_log trong thư mục hiện hành)
 /// ```
 class LaunchConfig {
   /// Đường dẫn tới engine UCI (custom_engine.exe, chạy với --uci-nn).
@@ -72,6 +76,18 @@ class LaunchConfig {
   final int? temperaturePermille;
   final int? tempCutoffPly;
 
+  /// Tự đấu: nước kém hơn nước nhiều lượt thăm nhất quá chừng này Elo không bao giờ được bốc (0 = tắt).
+  final double eloCutoff;
+
+  /// Tự đấu: nhiễu Dirichlet ở gốc (như sinh dữ liệu); false = tìm kiếm không nhiễu.
+  final bool rootNoise;
+
+  /// Tự đấu: thư mục ghi nhật ký ván (null = `tu_dau_log` trong thư mục hiện hành).
+  final String? logDir;
+
+  /// Ngưỡng Elo của lúc sinh dữ liệu (ô 04: --temp-elo-cutoff 70.44).
+  static const double trainingEloCutoff = 70.44;
+
   const LaunchConfig({
     required this.enginePath,
     this.modelPath,
@@ -87,15 +103,34 @@ class LaunchConfig {
     this.replayGame,
     this.temperaturePermille,
     this.tempCutoffPly,
+    this.eloCutoff = trainingEloCutoff,
+    this.rootNoise = true,
+    this.logDir,
   });
 
-  /// [trainingUciOptions] sau khi áp --temperature / --temp-cutoff.
+  /// [trainingUciOptions] sau khi áp --temperature / --temp-cutoff / --elo-cutoff / --no-noise.
   List<(String, String)> get selfPlayUciOptions => [
     for (final (name, value) in trainingUciOptions)
       if (name == 'Temperature' && temperaturePermille != null)
         (name, '$temperaturePermille')
       else if (name == 'TempCutoffPly' && tempCutoffPly != null)
         (name, '$tempCutoffPly')
+      else if (name == 'TempEloCutoff')
+        (name, '$eloCutoff')
+      else if (name == 'noise-epsilon' && !rootNoise)
+        (name, '0')
+      else
+        (name, value),
+  ];
+
+  /// Chơi với máy: tham số tìm kiếm như lúc sinh dữ liệu ([trainingUciOptions]: mạng học với chúng), nhưng luôn chọn
+  /// nước nhiều lượt thăm nhất (nhiệt độ 0), không nhiễu Dirichlet, và giữ cây tìm kiếm giữa các nước.
+  static List<(String, String)> get playUciOptions => [
+    for (final (name, value) in trainingUciOptions)
+      if (name == 'Temperature' || name == 'noise-epsilon')
+        (name, '0')
+      else if (name == 'ReuseTree')
+        (name, 'true')
       else
         (name, value),
   ];
@@ -109,6 +144,9 @@ class LaunchConfig {
     // mở đầu / nước tốt nhất): đúng như sinh dữ liệu (--temperature 0.5).
     ('Temperature', '500'),
     ('TempCutoffPly', '0'), // 0 = áp nhiệt độ cả ván
+    // Không bốc nước kém hơn nước nhiều lượt thăm nhất quá 70,44 Elo (ô 04 --temp-elo-cutoff; engine chọn nước bằng
+    // chính hàm của tự đấu, SelectMoveEdge).
+    ('TempEloCutoff', '70.44'),
     (
       'ReuseTree',
       'false',
@@ -125,6 +163,9 @@ class LaunchConfig {
     ('minibatch-size', '32'),
     ('nn-cache-size', '2000000'),
   ];
+
+  /// Cỡ lô của engine khi chạy mạng bằng DirectML (xem UciProcessEngine.start).
+  static const int dmlBatch = 64;
 
   /// Self-play cắt ván ở 400 nửa nước = hoà (--max-moves 400).
   static const int selfPlayMaxPlies = 400;
@@ -165,6 +206,9 @@ class LaunchConfig {
     String? fenFile;
     int? tempPermille;
     int? tempCutoff;
+    double eloCutoff = trainingEloCutoff;
+    bool noise = true;
+    String? logDir;
 
     String? valueAfter(int i) => (i + 1 < args.length) ? args[i + 1] : null;
 
@@ -265,6 +309,24 @@ class LaunchConfig {
             i++;
           }
           break;
+        case '--elo-cutoff':
+          final v = valueAfter(i);
+          if (v != null) {
+            final e = double.tryParse(v);
+            if (e != null && e >= 0) eloCutoff = e;
+            i++;
+          }
+          break;
+        case '--no-noise':
+          noise = false;
+          break;
+        case '--log-dir':
+          final v = valueAfter(i);
+          if (v != null) {
+            logDir = v;
+            i++;
+          }
+          break;
         case '--demo-move':
           final v = valueAfter(i);
           if (v != null) {
@@ -297,6 +359,9 @@ class LaunchConfig {
       replayGame: replayGame,
       temperaturePermille: tempPermille,
       tempCutoffPly: tempCutoff,
+      eloCutoff: eloCutoff,
+      rootNoise: noise,
+      logDir: logDir,
     );
   }
 
