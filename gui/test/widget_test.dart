@@ -173,6 +173,27 @@ void main() {
     expect(c.promoSquare, isNull);
   });
 
+  test('GameController: hàng 8 phong cấp tuỳ chọn: bảng có cả quân đang đi, chọn nó = đi không phong', () async {
+    // Sergeant Trắng ở e7, lên e8: đứng lại hoặc phong n m y g (luật 2026-11-24).
+    for (final (pick, want) in [('s', 'e7e8'), ('g', 'e7e8g')]) {
+      final fake = FakeEngine(
+        placement: '10/10/10/4S5/10/10/10/10/10/10',
+        legalList: const ['e7e8', 'e7e8n', 'e7e8m', 'e7e8y', 'e7e8g'],
+      );
+      final c = GameController(engine: fake, humanIsWhite: true);
+      await c.init();
+      c.onTapSquare(6, 4); // e7
+      c.onTapSquare(7, 4); // e8 -> bảng chọn, CHƯA đi
+      expect(c.promoSquare, const Sq(4, 7).flat);
+      expect(c.promoOptions, ['m', 'g', 'y', 'n', 's']);
+      expect(fake.applied, isEmpty);
+      c.choosePromotion(pick);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(fake.applied.first, want);
+      expect(c.promoSquare, isNull);
+    }
+  });
+
   test('GameController: kéo-thả đi nước', () async {
     final fake = FakeEngine(legalList: const ['b3b4', 'b3b5'], bestReply: 'i8i7');
     final c = GameController(engine: fake, humanIsWhite: true);
