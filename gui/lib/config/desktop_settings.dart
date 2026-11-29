@@ -15,6 +15,9 @@ class RepoPaths {
 
   String get engine => _j([root, 'custom_engine', 'build-dml', 'custom_engine.exe']);
   String get logDir => _j([root, 'tu_dau_log']);
+
+  /// Nhật ký các ván chơi với máy (choi_*.txt).
+  String get playLogDir => _j([root, 'choi_log']);
   String get startGenerator => _j([root, 'custom_engine', 'python', 'sinh_the_khoi_dau.py']);
   String get layMang => _j([root, 'custom_engine', 'python', 'lay_mang.py']);
 
@@ -346,7 +349,8 @@ class DesktopSettings {
       );
 
   /// Cấu hình engine của chế độ chơi với máy.
-  LaunchConfig playConfig({required String engine, required String model, String? startFen}) => LaunchConfig(
+  LaunchConfig playConfig({required String engine, required String model, String? startFen, String? logDir}) =>
+      LaunchConfig(
     enginePath: engine,
     modelPath: model,
     provider: provider,
@@ -358,5 +362,6 @@ class DesktopSettings {
     eloCutoff: plEloCutoff,
     rootNoise: plNoise,
     extraUciOptions: plAdv.uciOptions(noise: plNoise),
+    logDir: logDir,
   );
 }
