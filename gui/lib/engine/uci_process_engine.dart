@@ -1,24 +1,20 @@
 import 'dart:async';
-import 'dart:convert';
-import 'dart:io';
 
 import '../config/launch_config.dart';
 import '../domain/search_record.dart';
 import 'engine_service.dart';
 import 'self_play_log.dart';
+import 'uci_transport.dart';
 
-/// Hiện thực [EngineService] cho DESKTOP: spawn `custom_engine.exe --uci-nn`,
-/// trao đổi bằng văn bản UCI qua stdin/stdout (Kiểu A trong kế hoạch).
+/// Hiện thực [EngineService] nói UCI với `custom_engine --uci-nn` qua một [UciTransport]: tiến trình riêng
+/// (máy tính, mặc định) hoặc engine trong app (Android, `FfiUciTransport`).
 ///
 /// Mọi output engine được đọc **bất đồng bộ** qua một Stream (không khựng UI).
 /// Mẫu request→response: gửi lệnh rồi `await` dòng phản hồi thoả điều kiện. Vì
 /// engine xử lý lệnh tuần tự trên một luồng đọc, ta gửi/đợi tuần tự là an toàn.
 class UciProcessEngine implements EngineService, SearchLogSource, GameLogSink {
   final LaunchConfig config;
-
-  Process? _proc;
-  StreamSubscription<String>? _outSub;
-  StreamSubscription<String>? _errSub;
+  final UciTransport _t;
   bool _started = false;
 
   /// Lịch sử nước (UCI thật) tính từ thế gốc — luôn gửi lại đầy đủ để engine
@@ -43,7 +39,8 @@ class UciProcessEngine implements EngineService, SearchLogSource, GameLogSink {
   String? _engineMove;
   bool get _playing => !config.selfPlay && config.replayPath == null && config.replayDir == null;
 
-  UciProcessEngine(this.config, {this.verbose = false});
+  UciProcessEngine(this.config, {this.verbose = false, UciTransport? transport})
+      : _t = transport ?? ProcessTransport(config.enginePath);
 
   @override
   SearchRecord? get lastSearch => _lastSearch;
@@ -51,27 +48,7 @@ class UciProcessEngine implements EngineService, SearchLogSource, GameLogSink {
   @override
   Future<void> start() async {
     if (_started) return;
-    final exeFile = File(config.enginePath);
-    if (!exeFile.existsSync()) {
-      throw EngineException('Khong tim thay engine: ${config.enginePath}');
-    }
-    // workingDirectory = thư mục engine để DLL (onnxruntime...) + model tương
-    // đối resolve đúng.
-    _proc = await Process.start(exeFile.absolute.path, const [
-      '--uci-nn',
-    ], workingDirectory: exeFile.parent.absolute.path);
-
-    _outSub = _proc!.stdout
-        .transform(const Utf8Decoder(allowMalformed: true))
-        .transform(const LineSplitter())
-        .listen(_onLine);
-    _errSub = _proc!.stderr
-        .transform(const Utf8Decoder(allowMalformed: true))
-        .transform(const LineSplitter())
-        .listen((l) {
-          // ignore: avoid_print
-          print('[engine:stderr] $l');
-        });
+    await _t.open(_onLine);
 
     // --- Handshake UCI ---
     _send('uci');
@@ -116,11 +93,11 @@ class UciProcessEngine implements EngineService, SearchLogSource, GameLogSink {
         prefix: 'choi',
       );
     }
-    // GPU qua DirectML: lô 64 (đo 2026-11-29, Iris Xe, mạng xuất từ train.py: 177 lượt / giây ở lô 64, 141 ở lô 32 như
-    // sinh dữ liệu). Cỡ lô chỉ đổi thứ tự lượt thăm được gom, không đổi cách tìm kiếm.
-    if (config.provider == 'dml' && config.replayPath == null && config.replayDir == null) {
-      _send('setoption name FixedBatch value ${LaunchConfig.dmlBatch}');
-      _send('setoption name minibatch-size value ${LaunchConfig.dmlBatch}');
+    // Thiết bị chạy mạng: lô của DirectML, GPU + CPU của điện thoại (LaunchConfig.deviceUciOptions).
+    if (config.replayPath == null && config.replayDir == null) {
+      for (final (name, value) in config.deviceUciOptions) {
+        _send('setoption name $name value $value');
+      }
     }
     // Tham số nâng cao của màn hình chính: sau cùng, ghi đè mọi thứ ở trên.
     for (final (name, value) in config.extraUciOptions) {
@@ -247,10 +224,7 @@ class UciProcessEngine implements EngineService, SearchLogSource, GameLogSink {
     try {
       _send('quit');
     } catch (_) {}
-    await _outSub?.cancel();
-    await _errSub?.cancel();
-    _proc?.kill();
-    _proc = null;
+    await _t.close();
     _started = false;
     // Hủy mọi yêu cầu đang chờ.
     for (final p in _pending) {
@@ -290,7 +264,7 @@ class UciProcessEngine implements EngineService, SearchLogSource, GameLogSink {
       // ignore: avoid_print
       print('[engine:<<] $cmd');
     }
-    _proc?.stdin.writeln(cmd);
+    _t.send(cmd);
   }
 
   Future<String> _expect(

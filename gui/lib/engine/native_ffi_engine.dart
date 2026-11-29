@@ -8,6 +8,7 @@ import 'package:flutter/services.dart' show MethodChannel;
 import '../config/launch_config.dart';
 import 'engine_service.dart';
 import 'uci_process_engine.dart' show EngineException;
+import 'uci_transport.dart';
 
 // --- Chữ ký C ABI (khớp src/app/fairyzero_ffi.h) ---
 typedef _FzCreateC = Pointer<Void> Function(Pointer<Utf8>, Pointer<Utf8>);
@@ -443,4 +444,67 @@ class _Pending {
   final bool Function(String) match;
   final Completer<String> completer = Completer<String>();
   _Pending(this.match);
+}
+
+/// [UciTransport] tới engine NẰM TRONG APP (`libfairyzero.so`, luật hiện tại): `fz_send` nhận một dòng UCI, các dòng engine
+/// in ra nằm trong hàng đợi native và được rút bằng `fz_poll` theo nhịp 15 ms (như [NativeFfiEngine]). Cho
+/// `UciProcessEngine` chạy trên Android y như trên máy tính (xem tự đấu, chơi với máy, bảng tìm kiếm, nhật ký ván).
+class FfiUciTransport implements UciTransport {
+  static const int _bufCap = 65536;
+  _FzSendD? _send;
+  _FzPollD? _poll;
+  _FzDestroyD? _destroy;
+  Pointer<Void> _handle = nullptr;
+  Pointer<Uint8> _buf = nullptr;
+  Timer? _timer;
+
+  @override
+  Future<void> open(void Function(String line) onLine) async {
+    final lib = DynamicLibrary.open(NativeFfiEngine._libNames[0]);
+    final create = lib.lookupFunction<_FzCreateC, _FzCreateD>('fz_create');
+    _send = lib.lookupFunction<_FzSendC, _FzSendD>('fz_send');
+    _poll = lib.lookupFunction<_FzPollC, _FzPollD>('fz_poll');
+    _destroy = lib.lookupFunction<_FzDestroyC, _FzDestroyD>('fz_destroy');
+    final empty = ''.toNativeUtf8(), cpu = 'cpu'.toNativeUtf8();   // mạng / thiết bị đặt sau bằng setoption
+    try {
+      _handle = create(empty, cpu);
+    } finally {
+      malloc.free(empty);
+      malloc.free(cpu);
+    }
+    if (_handle == nullptr) throw EngineException('fz_create that bai');
+    _buf = malloc.allocate<Uint8>(_bufCap);
+    _timer = Timer.periodic(const Duration(milliseconds: 15), (_) {
+      while (_handle != nullptr) {
+        final n = _poll!(_handle, _buf, _bufCap);
+        if (n <= 0) break;
+        onLine(_buf.cast<Utf8>().toDartString(length: n));
+      }
+    });
+  }
+
+  @override
+  void send(String line) {
+    if (_handle == nullptr) return;
+    final p = line.toNativeUtf8();
+    try {
+      _send!(_handle, p);
+    } finally {
+      malloc.free(p);
+    }
+  }
+
+  @override
+  Future<void> close() async {
+    _timer?.cancel();
+    _timer = null;
+    if (_handle != nullptr) {
+      _destroy!(_handle);
+      _handle = nullptr;
+    }
+    if (_buf != nullptr) {
+      malloc.free(_buf);
+      _buf = nullptr;
+    }
+  }
 }

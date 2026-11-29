@@ -286,9 +286,10 @@ Cài đặt (gạt một lần, quay lại app).
 **Dựng và cài** (trong `D:\chess_variant\gui`, máy đã có Android SDK + NDK 28.2 + Flutter):
 ```powershell
 powershell -ExecutionPolicy Bypass -File tool\dung_engine_android.ps1      # engine HIỆN TẠI -> jniLibs (*.so không nằm trong git)
-flutter build apk --release --target-platform android-arm64
-adb install -r build\app\outputs\flutter-apk\app-release.apk
+flutter build apk --release --target-platform android-arm64 --flavor xem
+adb install -r build\app\outputs\flutter-apk\app-xem-release.apk
 ```
+(Từ 2026-11-29 có hai flavor, xem mục 9; `--flavor` là bắt buộc.)
 **Đổi luật / bộ quân thì chạy lại `dung_engine_android.ps1` rồi dựng lại APK**: app dùng engine trong tiến trình để kiểm
 nước đi và dựng FEN, bản `.so` cũ = luật cũ (bản tháng 6 còn bộ quân và luật chiếu cũ nên mọi ván mới đều "không hợp lệ").
 Đổi định dạng dữ liệu huấn luyện (`trainingdata_v6.py`) thì sửa `lib/data/v6_game.dart` và chạy lại bài so với Python.
@@ -351,3 +352,43 @@ trình (`libfairyzero.so` + `libonnxruntime.so` 1.18), không cần máy tính.
   APU qua trình điều khiển MediaTek; fp32, fp16, cấm CPU tham chiếu) chỉ ~3,8 ở lô 1. GPU và CPU ra cùng nước, cùng biến chính;
   Q lệch ~0,003, prior lệch ~0,001 (FP16, như tự đấu trên T4). Engine nhận thêm `--provider xnnpack|nnapi`,
   `--nnapi-opt fp16=1|cpu_disabled=1|cpu_only=1` (UCI `Provider`: `xnnpack`, `nnapi`, `nnapi-fp16`, `gpu`).
+
+## 9. App FairyZero trên điện thoại (`vn.fairyzero.gui`, Galaxy A36, 2026-11-29)
+
+Cùng mã Flutter, flavor `gui`: màn hình chính như máy tính (Kho mạng, Xem tự đấu, Chơi với máy, Xem lại ván, mục Nâng
+cao). App xem ván của máy bảng là flavor `xem` (`vn.fairyzero.xem`, không đổi).
+```powershell
+powershell -ExecutionPolicy Bypass -File tool\dung_engine_android.ps1
+flutter build apk --release --target-platform android-arm64 --flavor gui
+adb install -r build\app\outputs\flutter-apk\app-gui-release.apk
+```
+- **Engine nằm trong app** (`libfairyzero.so`, FFI): `UciProcessEngine` nói UCI qua `FfiUciTransport` thay vì tiến trình
+  (`lib/engine/uci_transport.dart`), nên bảng tìm kiếm, nhật ký ván, tự đấu, chơi với máy dùng chung mã với máy tính.
+- **Chạy mạng**: `GPU + CPU` (mặc định; provider `dual` của engine = `DualBackend`: hai luồng tìm, mỗi lô chạy trên thiết
+  bị đang rảnh), `GPU` (TFLite GPU delegate FP16, lô 16), `CPU` (ONNX Runtime, 4 luồng).
+- **Số đo Galaxy A36** (Snapdragon 6 Gen 3: 4 nhân A78 + 4 A55, Adreno 710; thế / lượt mỗi giây, lô 16, gen289):
+
+  | Cách chạy | Mạng thuần | MCTS |
+  |---|---|---|
+  | CPU, khung cũ (Erf viết tay) | 42 | |
+  | CPU, khung mới (BiasGelu) = bản gộp của train.py | 84 (lô 1: 78) | ~50 |
+  | GPU FP16 (sau khi sửa LayerNorm) | 87 (lô 32: 87, lô 64: 82) | ~86 |
+  | GPU + CPU cùng lúc | 90 + 76 | ~117 (trong app: 95 cho 8000 lượt, tính cả lúc cây còn nhỏ) |
+  | XNNPACK / NNAPI / GPU FP32 | 24 / ~9 / 50 | |
+
+  NPU (Hexagon HTP qua ONNX Runtime QNN) không dùng được: QNN báo "The SocModel doesn't support FP16", chip này chỉ chạy
+  mạng lượng tử hoá (đổi đầu ra của mạng). CPU từ 5 luồng trở lên tụt hẳn (nhân A55 kéo cả nhóm). MCTS cần
+  `task-workers 0`, `max-prefetch 0` (tham số sinh dữ liệu, đã có trong mặc định): thiếu thì GPU chỉ ~54 lượt / giây.
+  Máy nóng (~69 °C) thì chậm đi rõ (GPU + CPU 117 -> ~85-105).
+- **Khung GPU mới** (`khung_gpu.py`): LayerNorm chia `x - m` cho `max|x - m|` của chính dòng trước khi bình phương. Adreno
+  làm tròn số FP16 dưới chuẩn (< 6,1e-5) về 0, nên khung cũ (chỉ chia 32) có phương sai 0 ở LayerNorm đầu tiên -> NaN
+  (Mali thì không). Khung mới CHƯA thử trên Mali của máy bảng (mạng đã tải trên máy bảng vẫn giữ tệp GPU cũ).
+- **Khung CPU mới** (`khung_mang.py`): GELU bằng `BiasGelu` (com.microsoft) như bản gộp của `train.fuse_onnx`; cùng
+  `trong_so.bin`, nên app không cần Python.
+- **Thế khởi đầu ngẫu nhiên**: `assets/the_khoi_dau.txt.gz`, 20.000 thế do `sinh_the_khoi_dau.py --n 20000` sinh.
+- **Nhật ký ván và cài đặt**: `/storage/emulated/0/Android/data/vn.fairyzero.gui/files/` (`tu_dau_log`, `choi_log`,
+  `cai_dat.json`, `mang/`).
+- **Đo trên máy qua adb**: `custom_engine --bench-nn --provider gpu --weights <.tflite> [--nnapi-opt fp32=1]` (mạng thuần
+  trên GPU); engine Android ở `custom_engine/build-android`, các .so lấy từ jniLibs và gói LiteRT.
+- **Bẫy**: Gradle có lúc không gộp `libapp.so` mới vào APK (giao diện vẫn là bản cũ dù build "thành công"): xoá
+  `build/app/intermediates/{merged_jni_libs,merged_native_libs,stripped_native_libs}/guiRelease` rồi build lại.

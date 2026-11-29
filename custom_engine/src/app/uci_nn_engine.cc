@@ -283,7 +283,8 @@ private:
         Send("id author FairyZero");
         Send("option name WeightsFile type string default " + weights_);
         Send("option name Visits type spin default 800 min 1 max 100000000");
-        Send("option name Provider type combo default cpu var cpu var xnnpack var nnapi var nnapi-fp16 var gpu var cuda var dml");
+        Send("option name Provider type combo default cpu var cpu var xnnpack var nnapi var nnapi-fp16 var gpu var dual var cuda var dml");
+        Send("option name GpuWeightsFile type string default <empty>");   // Provider dual: the .tflite (WeightsFile = .onnx)
         Send("option name FixedBatch type spin default 16 min 1 max 1024");
         Send("option name Threads type spin default 1 min 1 max 256");
         Send("option name BackendThreads type spin default 1 min 1 max 256");
@@ -315,6 +316,7 @@ private:
         auto to_int = [&](int def) { try { return std::stoi(value); } catch (...) { return def; } };
         if (name == "WeightsFile") { if (!value.empty()) { weights_ = value; backend_dirty_ = true; } }
         else if (name == "Provider") { if (!value.empty()) { provider_ = value; backend_dirty_ = true; } }
+        else if (name == "GpuWeightsFile") { gpu_weights_ = value == "<empty>" ? "" : value; backend_dirty_ = true; }
         else if (name == "FixedBatch") { fixed_batch_ = to_int(fixed_batch_); backend_dirty_ = true; }
         else if (name == "BackendThreads") { backend_threads_ = to_int(backend_threads_); backend_dirty_ = true; }
         else if (name == "PolicySoftmaxTemp") { try { policy_temp_ = std::stof(value); backend_dirty_ = true; } catch (...) {} }
@@ -739,6 +741,8 @@ private:
             bopts = "provider=fzcuda,fixed_batch=" + std::to_string(std::max(1, fixed_batch_));
         else if (provider_ == "dml")   // DirectML: dynamic batch; threads= covers any CPU-fallback ops
             bopts = "provider=dml,threads=" + std::to_string(std::max(1, backend_threads_));
+        else if (provider_ == "dual")   // Android: GPU (GpuWeightsFile, .tflite) + CPU (WeightsFile, .onnx) together; Threads 2
+            bopts = "provider=dual,threads=" + std::to_string(std::max(1, backend_threads_)) + ",gpu_weights=" + gpu_weights_;
         else if (provider_ == "gpu")   // Android GPU (TFLite GPU delegate): fixed batch from the .tflite, threads= for CPU ops
             bopts = "provider=gpu,threads=" + std::to_string(std::max(1, backend_threads_));
         else if (provider_ == "xnnpack")   // XNNPACK CPU kernels: dynamic batch, its own pool of threads=
@@ -789,6 +793,7 @@ private:
     std::string weights_, provider_;
     int fixed_batch_;
     int backend_threads_ = 1, search_threads_ = 1;
+    std::string gpu_weights_;
     int default_visits_ = 800, move_overhead_ms_ = 30, multipv_ = 1;
     int temperature_ = 0, temp_cutoff_ply_ = 0;   // difficulty: move-selection temperature (permille)
     float temp_elo_cutoff_ = 0.0f;                // with the temperature: strike out moves this many Elo below the best (0 = off)

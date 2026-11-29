@@ -9,17 +9,43 @@ enum ThinkMode { visits, time }
 
 /// Thư mục của kho mã trên máy tính, tìm từ chỗ đặt app: đi ngược lên từ `fairyzero_gui.exe` tới thư mục có
 /// `custom_engine/` (app build nằm ở `gui/build/windows/x64/runner/Release/`).
-class RepoPaths {
+/// Chỗ của những thứ màn hình chính cần: engine, nhật ký ván, cài đặt, bộ sinh thế khởi đầu. Máy tính: [RepoPaths] (kho mã);
+/// điện thoại: `MobilePaths` (engine nằm trong app, thư mục riêng của app).
+abstract interface class HomePaths {
+  /// Tệp engine chạy thành tiến trình riêng; null = engine nằm trong app (Android, FFI).
+  String? get engine;
+
+  /// Nhật ký ván tự đấu (tu_dau_*.txt) và ván chơi với máy (choi_*.txt).
+  String get logDir;
+  String get playLogDir;
+
+  /// `lay_mang.py` để xuất bản ONNX gộp phép tính (máy tính có Python); null = không có.
+  String? get layMang;
+
+  /// Tệp cài đặt (null = [DesktopSettings.defaultPath]).
+  String? get settingsPath;
+
+  /// Một thế khởi đầu ngẫu nhiên như lúc sinh dữ liệu; null nếu không có.
+  Future<String?> randomStartFen();
+}
+
+class RepoPaths implements HomePaths {
   final String root;
   const RepoPaths(this.root);
 
+  @override
   String get engine => _j([root, 'custom_engine', 'build-dml', 'custom_engine.exe']);
+  @override
   String get logDir => _j([root, 'tu_dau_log']);
 
   /// Nhật ký các ván chơi với máy (choi_*.txt).
+  @override
   String get playLogDir => _j([root, 'choi_log']);
   String get startGenerator => _j([root, 'custom_engine', 'python', 'sinh_the_khoi_dau.py']);
+  @override
   String get layMang => _j([root, 'custom_engine', 'python', 'lay_mang.py']);
+  @override
+  String? get settingsPath => null;
 
   static String _j(List<String> parts) => parts.join(Platform.pathSeparator);
 
@@ -39,6 +65,7 @@ class RepoPaths {
 
   /// Một thế khởi đầu ngẫu nhiên y như lúc sinh dữ liệu và arena (`sinh_the_khoi_dau.py --n 1`, cần `py -3`); null nếu
   /// không sinh được (không có Python, bộ sinh lỗi).
+  @override
   Future<String?> randomStartFen() async {
     final out = File(_j([Directory.systemTemp.path, 'fz_the_khoi_dau_$pid.txt']));
     try {
@@ -183,8 +210,11 @@ class SearchParams {
 
 /// Cài đặt của màn hình chính trên máy tính, nhớ giữa các lần mở (`%LOCALAPPDATA%\FairyZero\cai_dat.json`).
 class DesktopSettings {
-  /// 'dml' (GPU qua DirectML) hoặc 'cpu'.
+  /// Máy tính: 'dml' (GPU qua DirectML) hoặc 'cpu'. Điện thoại: 'dual' (GPU + CPU cùng lúc), 'gpu' hoặc 'cpu'.
   String provider;
+
+  /// Tệp đã đọc ra cài đặt này; [save] ghi lại vào đó.
+  String? path;
 
   /// Đời mạng trong Kho mạng (null = đời mới nhất đã tải).
   int? netGen;
@@ -216,7 +246,7 @@ class DesktopSettings {
   SearchParams plAdv;
 
   DesktopSettings({
-    this.provider = 'dml',
+    String? provider,
     this.netGen,
     this.spMode = ThinkMode.visits,
     this.spVisits = 8000,
@@ -235,8 +265,19 @@ class DesktopSettings {
     this.plNoise = false,
     SearchParams? spAdv,
     SearchParams? plAdv,
-  }) : spAdv = spAdv ?? SearchParams.selfPlay(),
+  }) : provider = provider ?? (Platform.isAndroid ? 'dual' : 'dml'),
+       spAdv = spAdv ?? SearchParams.selfPlay(),
        plAdv = plAdv ?? SearchParams.play();
+
+  /// Các thiết bị chạy mạng chọn được trên máy này.
+  static List<String> get providers => Platform.isAndroid ? const ['dual', 'gpu', 'cpu'] : const ['dml', 'cpu'];
+
+  static String providerName(String p) => switch (p) {
+    'dml' => 'GPU (DirectML)',
+    'dual' => 'GPU + CPU',
+    'gpu' => 'GPU',
+    _ => 'CPU',
+  };
 
   Map<String, Object?> toJson() => {
     'provider': provider,
@@ -278,7 +319,7 @@ class DesktopSettings {
         ThinkMode.values.firstWhere((m) => m.name == j[k], orElse: () => def);
     final p = pick<String>('provider', d.provider);
     return DesktopSettings(
-      provider: LaunchConfig.validProviders.contains(p) ? p : d.provider,
+      provider: providers.contains(p) ? p : d.provider,
       netGen: j['netGen'] is int ? j['netGen'] as int : null,
       spMode: mode('spMode', d.spMode),
       spVisits: posInt('spVisits', d.spVisits),
@@ -311,15 +352,15 @@ class DesktopSettings {
     try {
       if (p != null && File(p).existsSync()) {
         final j = jsonDecode(File(p).readAsStringSync());
-        if (j is Map<String, Object?>) return DesktopSettings.fromJson(j);
+        if (j is Map<String, Object?>) return DesktopSettings.fromJson(j)..path = p;
       }
     } catch (_) {}
-    return DesktopSettings();
+    return DesktopSettings()..path = p;
   }
 
   /// Ghi qua tệp tạm rồi đổi tên (không để lại tệp ghi dở). Lỗi ghi bỏ qua (chỉ mất phần "nhớ").
   void save([String? path]) {
-    final p = path ?? defaultPath;
+    final p = path ?? this.path ?? defaultPath;
     if (p == null) return;
     try {
       final f = File(p);
@@ -330,11 +371,15 @@ class DesktopSettings {
   }
 
   /// Cấu hình engine của chế độ xem tự đấu với mạng [model] và thế khởi đầu [startFen].
-  LaunchConfig selfPlayConfig({required String engine, required String model, String? startFen, String? logDir}) =>
+  /// Điện thoại: [gpuModel] = mạng GPU (.tflite) cho 'gpu' / 'dual', [cpuThreads] = số luồng CPU của mạng.
+  LaunchConfig selfPlayConfig({required String engine, required String model, String? startFen, String? logDir,
+          String? gpuModel, int? cpuThreads}) =>
       LaunchConfig(
         enginePath: engine,
         modelPath: model,
         provider: provider,
+        gpuModelPath: gpuModel,
+        cpuThreads: cpuThreads,
         visits: spMode == ThinkMode.visits ? spVisits : null,
         movetimeMs: spMode == ThinkMode.time ? spMs : null,
         selfPlay: true,
@@ -349,11 +394,14 @@ class DesktopSettings {
       );
 
   /// Cấu hình engine của chế độ chơi với máy.
-  LaunchConfig playConfig({required String engine, required String model, String? startFen, String? logDir}) =>
+  LaunchConfig playConfig({required String engine, required String model, String? startFen, String? logDir,
+          String? gpuModel, int? cpuThreads}) =>
       LaunchConfig(
     enginePath: engine,
     modelPath: model,
     provider: provider,
+    gpuModelPath: gpuModel,
+    cpuThreads: cpuThreads,
     visits: plMode == ThinkMode.visits ? plVisits : null,
     movetimeMs: plMode == ThinkMode.time ? plMs : null,
     humanPlaysWhite: plWhite,

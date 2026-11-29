@@ -42,8 +42,15 @@ class LaunchConfig {
   /// File .onnx. Null = để engine dùng mặc định của nó.
   final String? modelPath;
 
-  /// 'cpu' | 'dml' | 'cuda'. Quyết định engine lượng giá bằng CPU hay GPU.
+  /// 'cpu' | 'dml' | 'cuda' (máy tính); 'dual' | 'gpu' | 'cpu' (điện thoại, engine trong app). Quyết định engine lượng giá
+  /// bằng CPU hay GPU ([deviceUciOptions]).
   final String provider;
+
+  /// Điện thoại: mạng GPU (.tflite, khung_gpu.py) cho provider 'gpu' (khi đó cũng là [modelPath]) và 'dual'.
+  final String? gpuModelPath;
+
+  /// Số luồng CPU lượng giá mạng (UCI BackendThreads; null = mặc định của engine, 1).
+  final int? cpuThreads;
 
   /// Thời gian máy nghĩ mỗi nước (ms). Null nếu dùng [visits].
   final int? movetimeMs;
@@ -100,6 +107,8 @@ class LaunchConfig {
     required this.enginePath,
     this.modelPath,
     this.provider = 'cpu',
+    this.gpuModelPath,
+    this.cpuThreads,
     this.movetimeMs,
     this.visits,
     this.humanPlaysWhite = true,
@@ -181,6 +190,27 @@ class LaunchConfig {
 
   /// Cỡ lô của engine khi chạy mạng bằng DirectML (xem UciProcessEngine.start).
   static const int dmlBatch = 64;
+
+  /// Điện thoại (GPU TFLite cố định lô 16; CPU lô động): mỗi luồng tìm gom 16 lượt (Galaxy A36 2026-11-29: GPU 87 thế / giây
+  /// ở lô 16 và 32, 82 ở lô 64; MCTS lô 16 đạt 86 lượt / giây, lô 32 85).
+  static const int mobileBatch = 16;
+
+  /// Tuỳ chọn UCI theo thiết bị chạy mạng, gửi sau tham số của chế độ (trước [extraUciOptions]). Cỡ lô chỉ đổi thứ tự các
+  /// lượt thăm được gom, không đổi cách tìm kiếm.
+  ///  * 'dml': lô 64 (Iris Xe, mạng xuất từ train.py: 177 lượt / giây ở lô 64, 141 ở lô 32 như sinh dữ liệu).
+  ///  * 'dual': GPU ([gpuModelPath]) và CPU ([modelPath], [cpuThreads]) cùng lúc, mỗi bên một lô của một trong HAI luồng tìm
+  ///    (engine: DualBackend). A36: riêng GPU 87 / CPU 84 thế mỗi giây, cùng lúc 90 + 76; MCTS 117 lượt / giây.
+  ///  * 'gpu' / 'cpu' điện thoại: một luồng tìm, lô [mobileBatch].
+  List<(String, String)> get deviceUciOptions => [
+    if (cpuThreads != null) ('BackendThreads', '$cpuThreads'),
+    if (provider == 'dml') ...[('FixedBatch', '$dmlBatch'), ('minibatch-size', '$dmlBatch')],
+    if (provider == 'dual') ...[
+      ('GpuWeightsFile', gpuModelPath ?? ''),
+      ('Threads', '2'),
+      ('minibatch-size', '$mobileBatch'),
+    ],
+    if (provider == 'gpu' || (provider == 'cpu' && cpuThreads != null)) ('minibatch-size', '$mobileBatch'),
+  ];
 
   /// Self-play cắt ván ở 400 nửa nước = hoà (--max-moves 400).
   static const int selfPlayMaxPlies = 400;

@@ -164,7 +164,8 @@ neural_sources = files(
   'src/lczero_chess/neural/ort_loader.cc',
   'src/lczero_chess/neural/onnx_backend.cc',
   'src/lczero_chess/neural/zero_heap_cache.cc',
-  'src/lczero_chess/neural/batching_backend.cc'
+  'src/lczero_chess/neural/batching_backend.cc',
+  'src/lczero_chess/neural/dual_backend.cc'
 )
 # Android: GPU backend (TFLite + GPU delegate, libraries dlopened at run time; the app ships them).
 if host_machine.system() == 'android'

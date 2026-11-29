@@ -9,6 +9,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <iostream>
 #include <algorithm>
 #include <limits>
@@ -303,7 +304,10 @@ namespace {
 // ONNX Runtime must be loaded (a Linux build that dlopens it) before the first Ort:: object, and env_ is the first one.
 Ort::Env MakeEnv() {
     EnsureOnnxRuntime();
-    return Ort::Env(ORT_LOGGING_LEVEL_WARNING, "ONNX_Backend");
+    // FZ_ORT_LOG=0..4 (verbose .. fatal) for debugging an Execution Provider; Android writes ORT's log to logcat.
+    const char* lv = std::getenv("FZ_ORT_LOG");
+    const int level = lv && *lv >= '0' && *lv <= '4' ? *lv - '0' : static_cast<int>(ORT_LOGGING_LEVEL_WARNING);
+    return Ort::Env(static_cast<OrtLoggingLevel>(level), "ONNX_Backend");
 }
 }  // namespace
 

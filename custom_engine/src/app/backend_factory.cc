@@ -55,6 +55,7 @@
 #include "utils/random.h"
 #include "chess/callbacks.h"
 #include "app/backend_factory.h"
+#include "neural/dual_backend.h"
 
 
 using namespace Stockfish;
@@ -68,9 +69,31 @@ bool WantsProvider(const lczero::OptionsDict& opts, const std::string& provider)
         if (kv == "provider=" + provider) return true;
     return false;
 }
+
+// Value of `key=` in the backend options ("" if absent).
+std::string BackendOpt(const lczero::OptionsDict& opts, const std::string& key) {
+    const std::string bopts = opts.GetOrDefault<std::string>(lczero::SharedBackendParams::kBackendOptionsId, "");
+    std::istringstream in(bopts);
+    for (std::string kv; std::getline(in, kv, ',');)
+        if (kv.rfind(key + "=", 0) == 0) return kv.substr(key.size() + 1);
+    return "";
+}
 }  // namespace
 
 std::unique_ptr<lczero::Backend> make_network_backend(const lczero::OptionsDict& opts) {
+    if (WantsProvider(opts, "dual")) {
+        // Android: GPU (TFLite, gpu_weights=<.tflite>) and CPU (ONNX Runtime, WeightsFile, threads=) at the same time,
+        // one minibatch on each (UCI Threads 2): lczero::DualBackend.
+        const std::string gpu_w = BackendOpt(opts, "gpu_weights"), threads = BackendOpt(opts, "threads");
+        if (gpu_w.empty()) throw lczero::Exception("provider dual: gpu_weights=<.tflite> missing");
+        lczero::OptionsDict g(&opts), c(&opts);
+        g.Set<std::string>(lczero::SharedBackendParams::kWeightsId, gpu_w);
+        g.Set<std::string>(lczero::SharedBackendParams::kBackendOptionsId, "provider=gpu,threads=1");
+        c.Set<std::string>(lczero::SharedBackendParams::kBackendOptionsId, "threads=" + (threads.empty() ? "4" : threads));
+        auto gpu = make_network_backend(g);
+        auto cpu = make_network_backend(c);
+        return std::make_unique<lczero::DualBackend>(std::move(gpu), std::move(cpu));
+    }
     if (WantsProvider(opts, "gpu")) {   // Android GPU: TFLite + GPU delegate, weights = a .tflite of python/khung_gpu.py
 #ifdef USE_TFLITE
         auto raw = std::make_unique<lczero::TfliteBackend>();
