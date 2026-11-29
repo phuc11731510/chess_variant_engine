@@ -2,6 +2,7 @@ plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+    id("com.chaquo.python")
 }
 
 android {
@@ -64,6 +65,20 @@ android {
             // Signing with the debug keys for now, so `flutter run --release` works.
             signingConfig = signingConfigs.getByName("debug")
         }
+    }
+}
+
+// Python trong app (Chaquopy, thư viện chuẩn, không pip): mỗi ván một thế khởi đầu mới của chính
+// custom_engine/python/sinh_the_khoi_dau.py (+ luat_py.py nó dùng), gọi từ MainActivity.randomStartFen. Chỉ chép hai tệp
+// đó (thư mục python/ còn mã huấn luyện, dữ liệu kiểm), mỗi lần build lấy bản mới nhất.
+val fzPython = layout.buildDirectory.dir("fz_python")
+val chepPython by tasks.registering(Sync::class) {
+    from("../../../custom_engine/python") { include("sinh_the_khoi_dau.py", "luat_py.py") }
+    into(fzPython)
+}
+chaquopy {
+    sourceSets {
+        getByName("main") { setSrcDirs(listOf(chepPython)) }   // thư mục ra của chepPython (và phụ thuộc vào nó)
     }
 }
 

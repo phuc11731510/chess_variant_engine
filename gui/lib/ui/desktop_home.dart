@@ -400,7 +400,10 @@ class _DesktopHomeState extends State<DesktopHome> {
             _row('FixedBatch', _optIntField('$key.fb', p.fixedBatch, (v) => p.fixedBatch = v, 'tự động'),
                 note: 'cỡ lô gửi lên mạng; trống = 16 (CPU) / ${LaunchConfig.dmlBatch} (DirectML)'),
           _row('nn-cache-size', _numField('$key.cache', p.nnCache, (v) => p.nnCache = v.toInt(), positive: false, width: 130),
-              note: 'số thế giữ đánh giá của mạng trong bộ nhớ đệm (mỗi thế vài KB)'),
+              note: _inApp
+                  ? 'số thế giữ đánh giá của mạng trong bộ nhớ đệm (kiểu gọn, ~300 byte / thế); tối đa '
+                      '${LaunchConfig.mobileNnCacheMax}, mặc định ${LaunchConfig.mobileNnCache}'
+                  : 'số thế giữ đánh giá của mạng trong bộ nhớ đệm (mỗi thế ~1,7 KB)'),
           _row('Giữ cây giữa các nước (ReuseTree)', _switch(p.reuseTree, (x) => p.reuseTree = x)),
           _row('two-fold-draws', _switch(p.twoFoldDraws, (x) => p.twoFoldDraws = x),
               note: 'lặp thế 2 lần trong cây tính là hoà'),
@@ -551,7 +554,7 @@ class _DesktopHomeState extends State<DesktopHome> {
         _s.spNoise, (x) => _s.spNoise = x),
     _row('Thế khởi đầu ngẫu nhiên', _switch(_s.spRandomStart, (x) => _s.spRandomStart = x),
         note: _inApp
-            ? 'bốc trong 20.000 thế do sinh_the_khoi_dau.py sinh sẵn (như sinh dữ liệu); tắt = thế chuẩn'
+            ? 'mỗi ván một thế mới của sinh_the_khoi_dau.py (Python trong app), như sinh dữ liệu; tắt = thế chuẩn'
             : 'như sinh dữ liệu và arena (sinh_the_khoi_dau.py); tắt = thế chuẩn'),
     const SizedBox(height: 6),
     FilledButton.icon(

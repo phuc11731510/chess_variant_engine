@@ -69,7 +69,6 @@ flutter:
   assets:
     - assets/pieces/
     - assets/mang/
-    - assets/the_khoi_dau.txt.gz
 
   # To add assets to your application, add an assets section, like this:
   # assets:

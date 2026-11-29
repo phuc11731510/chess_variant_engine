@@ -195,6 +195,11 @@ class LaunchConfig {
   /// ở lô 16 và 32, 82 ở lô 64; MCTS lô 16 đạt 86 lượt / giây, lô 32 85).
   static const int mobileBatch = 16;
 
+  /// Điện thoại: bộ đệm đánh giá của mạng, kiểu gọn (~300 byte / thế): mặc định 200.000 thế (~60 MB, đủ đánh giá của ~25
+  /// nước 8000 lượt), tối đa 1.000.000 (~300 MB). Xem SearchParams.nnCache.
+  static const int mobileNnCache = 200000;
+  static const int mobileNnCacheMax = 1000000;
+
   /// Tuỳ chọn UCI theo thiết bị chạy mạng, gửi sau tham số của chế độ (trước [extraUciOptions]). Cỡ lô chỉ đổi thứ tự các
   /// lượt thăm được gom, không đổi cách tìm kiếm.
   ///  * 'dml': lô 64 (Iris Xe, mạng xuất từ train.py: 177 lượt / giây ở lô 64, 141 ở lô 32 như sinh dữ liệu).

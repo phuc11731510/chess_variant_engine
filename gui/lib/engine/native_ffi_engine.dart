@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ffi';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:ffi/ffi.dart';
 import 'package:flutter/services.dart' show MethodChannel;
@@ -446,25 +447,27 @@ class _Pending {
   _Pending(this.match);
 }
 
-/// [UciTransport] tới engine NẰM TRONG APP (`libfairyzero.so`, luật hiện tại): `fz_send` nhận một dòng UCI, các dòng engine
-/// in ra nằm trong hàng đợi native và được rút bằng `fz_poll` theo nhịp 15 ms (như [NativeFfiEngine]). Cho
-/// `UciProcessEngine` chạy trên Android y như trên máy tính (xem tự đấu, chơi với máy, bảng tìm kiếm, nhật ký ván).
+/// [UciTransport] tới engine NẰM TRONG APP (`libfairyzero.so`, luật hiện tại), cho `UciProcessEngine` chạy trên Android y như
+/// trên máy tính (xem tự đấu, chơi với máy, bảng tìm kiếm, nhật ký ván).
+///
+/// `fz_send` chạy lệnh ngay trong lời gọi, và có lệnh tốn nhiều giây: `isready` nạp mạng (riêng kernel GPU ~5,5 giây trên
+/// Galaxy A36), `quit` chờ lần tìm đang chạy dừng hẳn. Gọi trên isolate giao diện thì app đứng cả lúc đó, Android báo không
+/// phản hồi rồi đóng app (bấm "Ván mới" giữa lúc máy đang nghĩ, 2026-11-29). Vì vậy mọi `fz_send` (và `fz_destroy`) chạy
+/// trên MỘT isolate riêng của engine này, theo đúng thứ tự gửi; isolate giao diện chỉ rút các dòng engine in ra bằng
+/// `fz_poll` theo nhịp 15 ms (hàng đợi của engine có khoá, gọi từ hai luồng được).
 class FfiUciTransport implements UciTransport {
   static const int _bufCap = 65536;
-  _FzSendD? _send;
   _FzPollD? _poll;
-  _FzDestroyD? _destroy;
   Pointer<Void> _handle = nullptr;
   Pointer<Uint8> _buf = nullptr;
   Timer? _timer;
+  SendPort? _cmd;
 
   @override
   Future<void> open(void Function(String line) onLine) async {
     final lib = DynamicLibrary.open(NativeFfiEngine._libNames[0]);
     final create = lib.lookupFunction<_FzCreateC, _FzCreateD>('fz_create');
-    _send = lib.lookupFunction<_FzSendC, _FzSendD>('fz_send');
     _poll = lib.lookupFunction<_FzPollC, _FzPollD>('fz_poll');
-    _destroy = lib.lookupFunction<_FzDestroyC, _FzDestroyD>('fz_destroy');
     final empty = ''.toNativeUtf8(), cpu = 'cpu'.toNativeUtf8();   // mạng / thiết bị đặt sau bằng setoption
     try {
       _handle = create(empty, cpu);
@@ -473,6 +476,9 @@ class FfiUciTransport implements UciTransport {
       malloc.free(cpu);
     }
     if (_handle == nullptr) throw EngineException('fz_create that bai');
+    final ready = ReceivePort();
+    await Isolate.spawn(_guiLenh, (ready.sendPort, _handle.address));
+    _cmd = await ready.first as SendPort;
     _buf = malloc.allocate<Uint8>(_bufCap);
     _timer = Timer.periodic(const Duration(milliseconds: 15), (_) {
       while (_handle != nullptr) {
@@ -484,27 +490,49 @@ class FfiUciTransport implements UciTransport {
   }
 
   @override
-  void send(String line) {
-    if (_handle == nullptr) return;
-    final p = line.toNativeUtf8();
-    try {
-      _send!(_handle, p);
-    } finally {
-      malloc.free(p);
-    }
-  }
+  void send(String line) => _cmd?.send(line);
 
+  /// Thôi rút dòng, rồi isolate lệnh chạy nốt các lệnh đã gửi (thường là `quit`) và `fz_destroy`; chờ nó xong (không chặn
+  /// giao diện).
   @override
   Future<void> close() async {
     _timer?.cancel();
     _timer = null;
-    if (_handle != nullptr) {
-      _destroy!(_handle);
-      _handle = nullptr;
+    final cmd = _cmd;
+    _cmd = null;
+    if (cmd != null) {
+      final done = ReceivePort();
+      cmd.send(done.sendPort);
+      await done.first;
     }
+    _handle = nullptr;
     if (_buf != nullptr) {
       malloc.free(_buf);
       _buf = nullptr;
     }
+  }
+
+  /// Isolate lệnh: mỗi chuỗi nhận được là một dòng UCI cho `fz_send`; một SendPort = đóng engine (`fz_destroy`) rồi báo xong.
+  static void _guiLenh((SendPort, int) a) {
+    final lib = DynamicLibrary.open(NativeFfiEngine._libNames[0]);
+    final send = lib.lookupFunction<_FzSendC, _FzSendD>('fz_send');
+    final destroy = lib.lookupFunction<_FzDestroyC, _FzDestroyD>('fz_destroy');
+    final h = Pointer<Void>.fromAddress(a.$2);
+    final port = ReceivePort();
+    a.$1.send(port.sendPort);
+    port.listen((m) {
+      if (m is String) {
+        final p = m.toNativeUtf8();
+        try {
+          send(h, p);
+        } finally {
+          malloc.free(p);
+        }
+      } else if (m is SendPort) {
+        destroy(h);
+        port.close();
+        m.send(true);
+      }
+    });
   }
 }

@@ -1,15 +1,11 @@
 import 'dart:io';
-import 'dart:math';
-
-import 'package:flutter/services.dart' show rootBundle;
 
 import '../config/desktop_settings.dart' show HomePaths;
 import 'android_paths.dart';
 
 /// [HomePaths] của app FairyZero trên điện thoại: engine nằm trong app (FFI), nhật ký ván và cài đặt trong thư mục
 /// external-files RIÊNG của app (`/storage/emulated/0/Android/data/vn.fairyzero.gui/files`: xem / chép được bằng trình quản
-/// lý tệp hay `adb pull`). Thế khởi đầu ngẫu nhiên bốc từ `assets/the_khoi_dau.txt.gz`: 20.000 thế do chính
-/// `sinh_the_khoi_dau.py` sinh (bộ lấy mẫu đều như lúc sinh dữ liệu; điện thoại không có Python).
+/// lý tệp hay `adb pull`). Thế khởi đầu ngẫu nhiên: `sinh_the_khoi_dau.py` chạy bằng Python trong app, như lúc sinh dữ liệu.
 class MobilePaths implements HomePaths {
   final String files;
   MobilePaths._(this.files);
@@ -31,19 +27,11 @@ class MobilePaths implements HomePaths {
   @override
   String get settingsPath => '$files/cai_dat.json';
 
-  static List<String>? _fens;
-  static final Random _rng = Random.secure();
-
+  /// Thế mới mỗi lần, của chính `sinh_the_khoi_dau.py` chạy bằng Python trong app (Chaquopy, MainActivity.kt).
   @override
   Future<String?> randomStartFen() async {
     try {
-      _fens ??= String.fromCharCodes(gzip.decode((await rootBundle.load('assets/the_khoi_dau.txt.gz')).buffer.asUint8List()))
-          .split('\n')
-          .map((l) => l.trim())
-          .where((l) => l.isNotEmpty && !l.startsWith('#'))
-          .toList();
-      final f = _fens!;
-      return f.isEmpty ? null : f[_rng.nextInt(f.length)];
+      return await AndroidPaths.randomStartFen();
     } catch (_) {
       return null;
     }

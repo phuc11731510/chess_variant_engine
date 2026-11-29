@@ -5,6 +5,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.Settings
+import com.chaquo.python.Python
+import com.chaquo.python.android.AndroidPlatform
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -15,6 +17,8 @@ import io.flutter.plugin.common.MethodChannel
 ///  - `downloadDir`: thư mục Download chung (dữ liệu huấn luyện của vòng lặp Termux nằm ở Download/FairyZero).
 ///  - `hasAllFilesAccess` / `requestAllFilesAccess`: quyền "Truy cập mọi tệp" (MANAGE_EXTERNAL_STORAGE). Từ Android 11,
 ///    app không đọc được tệp .xz do Termux ghi trong Download nếu thiếu quyền này; người dùng bật MỘT LẦN trong Cài đặt.
+///  - `randomStartFen`: một thế khởi đầu ngẫu nhiên MỚI của sinh_the_khoi_dau.py (Python trong app, Chaquopy), như lúc
+///    sinh dữ liệu; null nếu lỗi. Chạy ở luồng nền (lần đầu khởi động Python ~1 giây).
 /// Tự viết tại đây (không phải pub plugin) nên build Android trên Windows không đòi symlink / Developer Mode.
 class MainActivity : FlutterActivity() {
     private val channelName = "fairyzero/paths"
@@ -31,6 +35,14 @@ class MainActivity : FlutterActivity() {
                     "hasAllFilesAccess" -> result.success(
                         Build.VERSION.SDK_INT < Build.VERSION_CODES.R || Environment.isExternalStorageManager()
                     )
+                    "randomStartFen" -> Thread {
+                        val fen = try {
+                            randomStartFen()
+                        } catch (e: Throwable) {
+                            null
+                        }
+                        runOnUiThread { result.success(fen) }
+                    }.start()
                     "requestAllFilesAccess" -> {
                         openAllFilesSettings()
                         result.success(null)
@@ -38,6 +50,15 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    private fun randomStartFen(): String {
+        synchronized(Python::class.java) {
+            if (!Python.isStarted()) Python.start(AndroidPlatform(this))
+        }
+        val py = Python.getInstance()
+        val rng = py.getModule("random").callAttr("SystemRandom")
+        return py.getModule("sinh_the_khoi_dau").callAttr("sinh_dong", 1, rng, false).asList()[0].toString()
     }
 
     private fun openAllFilesSettings() {
