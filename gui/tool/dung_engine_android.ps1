@@ -3,7 +3,7 @@
 # nên bản cũ = luật cũ). Các tệp .so không nằm trong git (*.so bị bỏ qua) nên tệp này là cách dựng lại chúng.
 #
 #   powershell -ExecutionPolicy Bypass -File gui\tool\dung_engine_android.ps1
-#   flutter build apk --release --target-platform android-arm64     (trong thư mục gui)
+#   flutter build apk --release --target-platform android-arm64 --flavor xem|gui     (trong thư mục gui)
 #
 # Cần: Android NDK 28.2.13676358 (đường dẫn trong custom_engine/cross/aarch64-linux-android.txt), meson + ninja
 # (C:\msys64\ucrt64\bin), custom_engine/third_party/onnxruntime-android-1.18.0 (libonnxruntime.so + include).

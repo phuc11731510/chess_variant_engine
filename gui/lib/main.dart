@@ -2,7 +2,7 @@ import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart' show PointerScrollEvent;
-import 'package:flutter/services.dart' show LogicalKeyboardKey;
+import 'package:flutter/services.dart' show LogicalKeyboardKey, appFlavor;
 
 import 'config/launch_config.dart';
 import 'config/replay_library.dart';
@@ -12,6 +12,7 @@ import 'domain/game_controller.dart';
 import 'engine/engine_service.dart';
 import 'engine/uci_process_engine.dart';
 import 'engine/native_ffi_engine.dart';
+import 'platform/mobile_paths.dart';
 import 'ui/android_home.dart';
 import 'ui/board_view.dart';
 import 'ui/desktop_home.dart';
@@ -45,13 +46,27 @@ void main(List<String> args) {
   // Các cờ cũ (--self-play, --replay, --replay-dir, --black / --white / --visits ... không kèm chế độ) vẫn mở thẳng bàn cờ.
   final tuDau = args.any((a) => a.split(RegExp(r'\s+')).contains('--tu-dau'));
   final home = !Platform.isAndroid && (args.every((a) => a.trim().isEmpty) || tuDau);
+  // Android, bản `gui` (app FairyZero, vn.fairyzero.gui): màn hình chính như máy tính, engine trong app; bản `xem`: xem ván
+  // dữ liệu huấn luyện.
+  if (Platform.isAndroid && appFlavor == 'gui') {
+    WidgetsFlutterBinding.ensureInitialized();
+    MobilePaths.open().then(
+      (p) => runApp(FairyZeroApp(config: config, mobilePaths: p)),
+      onError: (Object e) => runApp(MaterialApp(home: Scaffold(body: Center(child: Text('$e'))))),
+    );
+    return;
+  }
   runApp(FairyZeroApp(config: config, desktopHome: home, autoSelfPlay: tuDau));
 }
 
 class FairyZeroApp extends StatelessWidget {
   final LaunchConfig config;
   final bool desktopHome, autoSelfPlay;
-  const FairyZeroApp({super.key, required this.config, this.desktopHome = false, this.autoSelfPlay = false});
+
+  /// Android bản `gui`: màn hình chính với các đường dẫn của app.
+  final MobilePaths? mobilePaths;
+  const FairyZeroApp({super.key, required this.config, this.desktopHome = false, this.autoSelfPlay = false,
+      this.mobilePaths});
 
   @override
   Widget build(BuildContext context) {
@@ -60,7 +75,9 @@ class FairyZeroApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(useMaterial3: true, brightness: Brightness.dark),
       // Android: danh sách các đời dữ liệu huấn luyện trên máy, bấm một đời để xem ván (không chơi với máy).
-      home: Platform.isAndroid
+      home: mobilePaths != null
+          ? DesktopHome(paths: mobilePaths)
+          : Platform.isAndroid
           ? AndroidHome(
               openViewer: (cacheDir, gen) {
                 final preparer = GameFilePreparer(cacheDir);
@@ -498,10 +515,17 @@ class _BoardScreenState extends State<BoardScreen> {
     );
   }
 
-  /// Thanh công cụ trên máy tính (mở từ màn hình chính).
-  Widget _desktopToolbar(bool selfPlay) {
+  /// Thanh công cụ của màn chơi mở từ màn hình chính. [compact] (điện thoại): nút chỉ có biểu tượng, và dòng trạng thái
+  /// (bên đang nghĩ, số nước) nằm dưới tiêu đề thay vì đè lên mép trên của bàn cờ (bàn rộng hết bề ngang).
+  Widget _desktopToolbar(bool selfPlay, {bool compact = false}) {
     final c = controller;
     final live = selfPlay && !_isReplay;
+    final status = !compact
+        ? null
+        : selfPlay && !c.gameOver && !(_isReplay && c.inReview)
+        ? _selfPlayLine()
+        : (c.engineThinking ? 'Máy đang nghĩ…' : null);
+    final titleStyle = TextStyle(color: Colors.white70, fontSize: compact ? 13 : 14);
     return Container(
       height: _toolbarHeight,
       color: const Color(0xFF262421),
@@ -513,19 +537,30 @@ class _BoardScreenState extends State<BoardScreen> {
             onPressed: () => Navigator.of(context).maybePop(),
           ),
           Expanded(
-            child: Text(
-              widget.title ?? 'FairyZero',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Colors.white70, fontSize: 14),
-            ),
+            child: status == null
+                ? Text(widget.title ?? 'FairyZero', maxLines: 1, overflow: TextOverflow.ellipsis, style: titleStyle)
+                : Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(widget.title ?? 'FairyZero', maxLines: 1, overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.white54, fontSize: 11)),
+                      Text(status, maxLines: 1, overflow: TextOverflow.ellipsis, style: titleStyle),
+                    ],
+                  ),
           ),
           if (live && !c.gameOver)
-            TextButton.icon(
-              onPressed: c.togglePause,
-              icon: Icon(c.paused ? Icons.play_arrow : Icons.pause),
-              label: Text(c.paused ? 'Tiếp tục (Space)' : 'Tạm dừng (Space)'),
-            ),
+            compact
+                ? IconButton(
+                    tooltip: c.paused ? 'Tiếp tục' : 'Tạm dừng',
+                    icon: Icon(c.paused ? Icons.play_arrow : Icons.pause),
+                    onPressed: c.togglePause,
+                  )
+                : TextButton.icon(
+                    onPressed: c.togglePause,
+                    icon: Icon(c.paused ? Icons.play_arrow : Icons.pause),
+                    label: Text(c.paused ? 'Tiếp tục (Space)' : 'Tạm dừng (Space)'),
+                  ),
           if (_isReplay)
             IconButton(
               tooltip: c.autoPlaying ? 'Dừng tự chạy (Space)' : 'Tự chạy 1 giây / nước (Space)',
@@ -533,12 +568,14 @@ class _BoardScreenState extends State<BoardScreen> {
               onPressed: c.toggleAutoPlay,
             ),
           if (widget.onNewGame != null)
-            TextButton.icon(
-              onPressed: widget.onNewGame,
-              icon: const Icon(Icons.restart_alt),
-              label: const Text('Ván mới'),
-            ),
-          if (selfPlay)
+            compact
+                ? IconButton(tooltip: 'Ván mới', icon: const Icon(Icons.restart_alt), onPressed: widget.onNewGame)
+                : TextButton.icon(
+                    onPressed: widget.onNewGame,
+                    icon: const Icon(Icons.restart_alt),
+                    label: const Text('Ván mới'),
+                  ),
+          if (selfPlay && !compact)
             IconButton(
               tooltip: _showSearch ? 'Ẩn bảng tìm kiếm (L)' : 'Hiện bảng tìm kiếm (L)',
               icon: Icon(_showSearch ? Icons.analytics : Icons.analytics_outlined),
@@ -562,6 +599,8 @@ class _BoardScreenState extends State<BoardScreen> {
         replay; // giao diện xem lại nước đi dùng chung
     final touch = widget.touchUi ?? Platform.isAndroid;
     final bar = widget.desktopBar && !touch;
+    // Điện thoại, màn chơi mở từ màn hình chính (app FairyZero): thanh công cụ gọn của màn hình chính, trạng thái nằm trong đó.
+    final mobileBar = widget.desktopBar && touch;
     final drawerWidth = (MediaQuery.of(context).size.width * 0.9)
         .clamp(0.0, 380.0)
         .toDouble();
@@ -672,7 +711,7 @@ class _BoardScreenState extends State<BoardScreen> {
                       ),
                     ),
                   ),
-                  if (controller.engineThinking && !selfPlay)
+                  if (controller.engineThinking && !selfPlay && !mobileBar)
                     const Positioned(
                       top: 10,
                       left: 0,
@@ -685,6 +724,7 @@ class _BoardScreenState extends State<BoardScreen> {
                       ),
                     ),
                   if (selfPlay &&
+                      !mobileBar &&
                       (replay
                           ? !(controller.gameOver && !controller.inReview)
                           : !controller.gameOver))
@@ -764,6 +804,17 @@ class _BoardScreenState extends State<BoardScreen> {
               if (!selfPlay) {
                 // Chơi với máy: trên máy tính (mở từ màn hình chính) thêm thanh công cụ và thanh nước đi (bấm một nước để
                 // xem lại thế đó; End = về thế hiện tại để đi tiếp).
+                if (mobileBar) {
+                  return SafeArea(
+                    child: Column(
+                      children: [
+                        _desktopToolbar(false, compact: true),
+                        Expanded(child: Center(child: stack)),
+                        strip,
+                      ],
+                    ),
+                  );
+                }
                 if (!bar) return stack;
                 return Column(
                   children: [
@@ -843,7 +894,9 @@ class _BoardScreenState extends State<BoardScreen> {
                   return SafeArea(
                     child: Column(
                       children: [
-                        _toolbar(lib, pickerInline, searchInline),
+                        mobileBar
+                            ? _desktopToolbar(true, compact: true)
+                            : _toolbar(lib, pickerInline, searchInline),
                         Expanded(child: body),
                       ],
                     ),

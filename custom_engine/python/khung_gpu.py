@@ -60,10 +60,17 @@ def dung_onnx(W, B, kt):
         # LayerNorm viết tay, an toàn với FP16 của GPU (giới hạn 65504): dòng dư của gen201 lệch tới ~625 quanh trung bình
         # (phương sai ~2940 ở final_ln), nên bình phương / tổng 192 phần tử tràn FP16. Chia x cho LN_CHIA trước khi lấy
         # trung bình và bình phương: (x - m) / căn(v + eps) không đổi khi x, m chia cùng số và eps chia bình phương số đó.
+        # Ngược lại, LayerNorm có dòng nhỏ (ngay sau embed: độ lệch ~0,1 sau khi chia 32) thì bình phương ~1e-5, dưới số FP16
+        # chuẩn nhỏ nhất (6,1e-5): Adreno làm tròn số dưới chuẩn về 0 (Mali thì không) nên phương sai = 0 và y ra inf / NaN
+        # (Galaxy A36, Adreno 710, 2026-11-29). Vì vậy chia tiếp d = x - m cho max|d| của chính dòng đó: y = d / max|d| nằm
+        # trong [-1, 1] và có ít nhất một phần tử bằng ±1, nên trung bình y² >= 1/192 với mọi độ lớn của dòng; bình phương nào
+        # bị làm tròn về 0 (|y| < 0,008) chỉ bớt được tối đa 6,1e-5 của trung bình đó. LayerNorm không đổi khi chia d cho một
+        # số; eps (1e-5 trên phương sai gốc, vốn đã về 0 trong FP16 của khung cũ) bỏ hẳn.
         xs = g.nut("Mul", [x, g.hang(1.0 / LN_CHIA, np.float32)])
         ds = g.nut("Sub", [xs, g.nut("ReduceMean", [xs, g.hang([-1])], keepdims=1)])
-        var = g.nut("ReduceMean", [g.nut("Mul", [ds, ds]), g.hang([-1])], keepdims=1)
-        y = g.nut("Div", [ds, g.nut("Sqrt", [g.nut("Add", [var, g.hang(1e-5 / LN_CHIA ** 2, np.float32)])])])
+        y = g.nut("Div", [ds, g.nut("ReduceMax", [g.nut("Abs", [ds]), g.hang([-1])], keepdims=1)])
+        var = g.nut("ReduceMean", [g.nut("Mul", [y, y]), g.hang([-1])], keepdims=1)
+        y = g.nut("Div", [y, g.nut("Sqrt", [var])])
         return g.nut("Add", [g.nut("Mul", [y, w(p + ".g", W[p + ".weight"])]), w(p + ".bb", W[p + ".bias"])])
 
     def gelu(x):
@@ -154,12 +161,13 @@ def main():
     ap.add_argument("--ra", default=ASSETS, help="dung: thư mục ghi khung; va: tệp .tflite ghi ra")
     ap.add_argument("--kiem", help="dung: thư mục khung ONNX + trong_so.bin của một mạng thật để kiểm")
     ap.add_argument("--tu", help="va: thư mục khung ONNX + trong_so.bin của mạng cần vá")
+    ap.add_argument("--khung", default=ASSETS, help="va: thư mục có khung_gpu_b<lo>.tflite + bảng ghép (mặc định assets của app)")
     args = ap.parse_args()
     bang = json.load(open(os.path.join(ASSETS, "bang_ghep.json"), encoding="utf-8"))
     kt = bang["kien_truc"]
     if args.lenh == "va":
-        meta = json.load(open(os.path.join(ASSETS, f"bang_ghep_gpu_b{args.lo}.json"), encoding="utf-8"))
-        data = open(os.path.join(ASSETS, meta["tep"]), "rb").read()
+        meta = json.load(open(os.path.join(args.khung, f"bang_ghep_gpu_b{args.lo}.json"), encoding="utf-8"))
+        data = open(os.path.join(args.khung, meta["tep"]), "rb").read()
         open(args.ra, "wb").write(va(data, meta["ghep"], doc_trong_so(args.tu, bang), kt["d_model"]))
         print(f"[khung_gpu] {args.ra}")
         return

@@ -5,7 +5,7 @@
     <!-- Kho mạng: tải gen<N>.pt từ Release NN_Model trên GitHub. -->
     <uses-permission android:name="android.permission.INTERNET"/>
     <application
-        android:label="FairyZero Xem ván"
+        android:label="@string/app_name"
         android:allowBackup="false"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">

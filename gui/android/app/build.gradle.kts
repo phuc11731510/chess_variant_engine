@@ -31,6 +31,26 @@ android {
         }
     }
 
+    // Hai app từ cùng mã (`flutter build apk --flavor <tên>`; Dart đọc tên qua appFlavor, main.dart):
+    //  * xem: xem ván dữ liệu huấn luyện của vòng lặp Termux (máy bảng), vn.fairyzero.xem như trước;
+    //  * gui: FairyZero như trên máy tính (Kho mạng, xem tự đấu, chơi với máy; mạng chạy GPU + CPU), vn.fairyzero.gui.
+    buildFeatures {
+        resValues = true   // app_name của từng flavor (AndroidManifest android:label)
+    }
+    flavorDimensions += "app"
+    productFlavors {
+        create("xem") {
+            dimension = "app"
+            applicationId = "vn.fairyzero.xem"
+            resValue("string", "app_name", "FairyZero Xem ván")
+        }
+        create("gui") {
+            dimension = "app"
+            applicationId = "vn.fairyzero.gui"
+            resValue("string", "app_name", "FairyZero")
+        }
+    }
+
     // Chỉ arm64 (ndk.abiFilters không lọc .so của các gói Maven như LiteRT): bỏ bản armeabi-v7a / x86 / x86_64 của chúng.
     packaging {
         jniLibs {

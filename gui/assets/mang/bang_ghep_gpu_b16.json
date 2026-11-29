@@ -7,901 +7,901 @@
   "heads": 6
  },
  "tep": "khung_gpu_b16.tflite",
- "co_tep": 22746364,
+ "co_tep": 22751844,
  "dau_vao": "NHWC [lo,10,10,204]",
  "ghep": [
   {
    "ten": "mlh_fc2.bias",
    "phep": "id",
-   "vi_tri": 7380,
+   "vi_tri": 7720,
    "so_byte": 4
   },
   {
    "ten": "val_fc2.bias",
    "phep": "id",
-   "vi_tri": 7396,
+   "vi_tri": 7736,
    "so_byte": 12
   },
   {
    "ten": "mlh_fc2.weight",
    "phep": "id",
-   "vi_tri": 7420,
+   "vi_tri": 7760,
    "so_byte": 512
   },
   {
    "ten": "val_fc2.weight",
    "phep": "T",
-   "vi_tri": 7944,
+   "vi_tri": 8284,
    "so_byte": 1536
   },
   {
    "ten": "mlh_fc1.bias",
    "phep": "id",
-   "vi_tri": 9588,
+   "vi_tri": 9928,
    "so_byte": 512
   },
   {
    "ten": "val_fc1.bias",
    "phep": "id",
-   "vi_tri": 10112,
+   "vi_tri": 10452,
    "so_byte": 512
   },
   {
    "ten": "mlh_fc1.weight",
    "phep": "T",
-   "vi_tri": 10636,
+   "vi_tri": 10976,
    "so_byte": 409600
   },
   {
    "ten": "val_fc1.weight",
    "phep": "T",
-   "vi_tri": 420248,
+   "vi_tri": 420588,
    "so_byte": 1638400
   },
   {
    "ten": "mlh_proj.bias",
    "phep": "id",
-   "vi_tri": 2058756,
+   "vi_tri": 2059096,
    "so_byte": 32
   },
   {
    "ten": "val_proj.bias",
    "phep": "id",
-   "vi_tri": 2058800,
+   "vi_tri": 2059140,
    "so_byte": 128
   },
   {
    "ten": "pol_head.bias",
    "phep": "id",
-   "vi_tri": 2058940,
+   "vi_tri": 2059280,
    "so_byte": 460
   },
   {
    "ten": "mlh_proj.weight",
    "phep": "T",
-   "vi_tri": 2059412,
+   "vi_tri": 2059752,
    "so_byte": 6144
   },
   {
    "ten": "val_proj.weight",
    "phep": "T",
-   "vi_tri": 2065568,
+   "vi_tri": 2065908,
    "so_byte": 24576
   },
   {
    "ten": "pol_head.weight",
    "phep": "T",
-   "vi_tri": 2090156,
+   "vi_tri": 2090496,
    "so_byte": 88320
   },
   {
    "ten": "final_ln.bias",
    "phep": "id",
-   "vi_tri": 2178488,
+   "vi_tri": 2178828,
    "so_byte": 768
   },
   {
    "ten": "final_ln.weight",
    "phep": "id",
-   "vi_tri": 2179268,
+   "vi_tri": 2179608,
    "so_byte": 768
   },
   {
    "ten": "blocks.9.ff2.bias",
    "phep": "id",
-   "vi_tri": 2180080,
+   "vi_tri": 2180404,
    "so_byte": 768
   },
   {
    "ten": "blocks.9.ff2.weight",
    "phep": "T",
-   "vi_tri": 2180860,
+   "vi_tri": 2181184,
    "so_byte": 589824
   },
   {
    "ten": "blocks.9.ff1.bias",
    "phep": "id",
-   "vi_tri": 2770744,
+   "vi_tri": 2771068,
    "so_byte": 3072
   },
   {
    "ten": "blocks.9.ff1.weight",
    "phep": "T",
-   "vi_tri": 2773828,
+   "vi_tri": 2774152,
    "so_byte": 589824
   },
   {
    "ten": "blocks.9.ln2.bias",
    "phep": "id",
-   "vi_tri": 3363664,
+   "vi_tri": 3363988,
    "so_byte": 768
   },
   {
    "ten": "blocks.9.ln2.weight",
    "phep": "id",
-   "vi_tri": 3364444,
+   "vi_tri": 3364768,
    "so_byte": 768
   },
   {
    "ten": "blocks.9.attn.proj.bias",
    "phep": "id",
-   "vi_tri": 3365256,
+   "vi_tri": 3365564,
    "so_byte": 768
   },
   {
    "ten": "blocks.9.attn.proj.weight",
    "phep": "T",
-   "vi_tri": 3366036,
+   "vi_tri": 3366344,
    "so_byte": 147456
   },
   {
    "ten": "blocks.9.attn.rel_bias",
    "phep": "relb",
-   "vi_tri": 3513504,
+   "vi_tri": 3513812,
    "so_byte": 240000
   },
   {
    "ten": "blocks.9.attn.qkv.bias",
    "phep": "id",
-   "vi_tri": 3753532,
+   "vi_tri": 3753840,
    "so_byte": 2304
   },
   {
    "ten": "blocks.9.attn.qkv.weight",
    "phep": "T",
-   "vi_tri": 3755848,
+   "vi_tri": 3756156,
    "so_byte": 442368
   },
   {
    "ten": "blocks.9.ln1.bias",
    "phep": "id",
-   "vi_tri": 4198228,
+   "vi_tri": 4198536,
    "so_byte": 768
   },
   {
    "ten": "blocks.9.ln1.weight",
    "phep": "id",
-   "vi_tri": 4199008,
+   "vi_tri": 4199316,
    "so_byte": 768
   },
   {
    "ten": "blocks.8.ff2.bias",
    "phep": "id",
-   "vi_tri": 4199820,
+   "vi_tri": 4200112,
    "so_byte": 768
   },
   {
    "ten": "blocks.8.ff2.weight",
    "phep": "T",
-   "vi_tri": 4200600,
+   "vi_tri": 4200892,
    "so_byte": 589824
   },
   {
    "ten": "blocks.8.ff1.bias",
    "phep": "id",
-   "vi_tri": 4790484,
+   "vi_tri": 4790776,
    "so_byte": 3072
   },
   {
    "ten": "blocks.8.ff1.weight",
    "phep": "T",
-   "vi_tri": 4793568,
+   "vi_tri": 4793860,
    "so_byte": 589824
   },
   {
    "ten": "blocks.8.ln2.bias",
    "phep": "id",
-   "vi_tri": 5383404,
+   "vi_tri": 5383696,
    "so_byte": 768
   },
   {
    "ten": "blocks.8.ln2.weight",
    "phep": "id",
-   "vi_tri": 5384184,
+   "vi_tri": 5384476,
    "so_byte": 768
   },
   {
    "ten": "blocks.8.attn.proj.bias",
    "phep": "id",
-   "vi_tri": 5384996,
+   "vi_tri": 5385272,
    "so_byte": 768
   },
   {
    "ten": "blocks.8.attn.proj.weight",
    "phep": "T",
-   "vi_tri": 5385776,
+   "vi_tri": 5386052,
    "so_byte": 147456
   },
   {
    "ten": "blocks.8.attn.rel_bias",
    "phep": "relb",
-   "vi_tri": 5533244,
+   "vi_tri": 5533520,
    "so_byte": 240000
   },
   {
    "ten": "blocks.8.attn.qkv.bias",
    "phep": "id",
-   "vi_tri": 5773272,
+   "vi_tri": 5773548,
    "so_byte": 2304
   },
   {
    "ten": "blocks.8.attn.qkv.weight",
    "phep": "T",
-   "vi_tri": 5775588,
+   "vi_tri": 5775864,
    "so_byte": 442368
   },
   {
    "ten": "blocks.8.ln1.bias",
    "phep": "id",
-   "vi_tri": 6217968,
+   "vi_tri": 6218244,
    "so_byte": 768
   },
   {
    "ten": "blocks.8.ln1.weight",
    "phep": "id",
-   "vi_tri": 6218748,
+   "vi_tri": 6219024,
    "so_byte": 768
   },
   {
    "ten": "blocks.7.ff2.bias",
    "phep": "id",
-   "vi_tri": 6219560,
+   "vi_tri": 6219820,
    "so_byte": 768
   },
   {
    "ten": "blocks.7.ff2.weight",
    "phep": "T",
-   "vi_tri": 6220340,
+   "vi_tri": 6220600,
    "so_byte": 589824
   },
   {
    "ten": "blocks.7.ff1.bias",
    "phep": "id",
-   "vi_tri": 6810224,
+   "vi_tri": 6810484,
    "so_byte": 3072
   },
   {
    "ten": "blocks.7.ff1.weight",
    "phep": "T",
-   "vi_tri": 6813308,
+   "vi_tri": 6813568,
    "so_byte": 589824
   },
   {
    "ten": "blocks.7.ln2.bias",
    "phep": "id",
-   "vi_tri": 7403144,
+   "vi_tri": 7403404,
    "so_byte": 768
   },
   {
    "ten": "blocks.7.ln2.weight",
    "phep": "id",
-   "vi_tri": 7403924,
+   "vi_tri": 7404184,
    "so_byte": 768
   },
   {
    "ten": "blocks.7.attn.proj.bias",
    "phep": "id",
-   "vi_tri": 7404736,
+   "vi_tri": 7404980,
    "so_byte": 768
   },
   {
    "ten": "blocks.7.attn.proj.weight",
    "phep": "T",
-   "vi_tri": 7405516,
+   "vi_tri": 7405760,
    "so_byte": 147456
   },
   {
    "ten": "blocks.7.attn.rel_bias",
    "phep": "relb",
-   "vi_tri": 7552984,
+   "vi_tri": 7553228,
    "so_byte": 240000
   },
   {
    "ten": "blocks.7.attn.qkv.bias",
    "phep": "id",
-   "vi_tri": 7793012,
+   "vi_tri": 7793256,
    "so_byte": 2304
   },
   {
    "ten": "blocks.7.attn.qkv.weight",
    "phep": "T",
-   "vi_tri": 7795328,
+   "vi_tri": 7795572,
    "so_byte": 442368
   },
   {
    "ten": "blocks.7.ln1.bias",
    "phep": "id",
-   "vi_tri": 8237708,
+   "vi_tri": 8237952,
    "so_byte": 768
   },
   {
    "ten": "blocks.7.ln1.weight",
    "phep": "id",
-   "vi_tri": 8238488,
+   "vi_tri": 8238732,
    "so_byte": 768
   },
   {
    "ten": "blocks.6.ff2.bias",
    "phep": "id",
-   "vi_tri": 8239300,
+   "vi_tri": 8239528,
    "so_byte": 768
   },
   {
    "ten": "blocks.6.ff2.weight",
    "phep": "T",
-   "vi_tri": 8240080,
+   "vi_tri": 8240308,
    "so_byte": 589824
   },
   {
    "ten": "blocks.6.ff1.bias",
    "phep": "id",
-   "vi_tri": 8829964,
+   "vi_tri": 8830192,
    "so_byte": 3072
   },
   {
    "ten": "blocks.6.ff1.weight",
    "phep": "T",
-   "vi_tri": 8833048,
+   "vi_tri": 8833276,
    "so_byte": 589824
   },
   {
    "ten": "blocks.6.ln2.bias",
    "phep": "id",
-   "vi_tri": 9422884,
+   "vi_tri": 9423112,
    "so_byte": 768
   },
   {
    "ten": "blocks.6.ln2.weight",
    "phep": "id",
-   "vi_tri": 9423664,
+   "vi_tri": 9423892,
    "so_byte": 768
   },
   {
    "ten": "blocks.6.attn.proj.bias",
    "phep": "id",
-   "vi_tri": 9424476,
+   "vi_tri": 9424688,
    "so_byte": 768
   },
   {
    "ten": "blocks.6.attn.proj.weight",
    "phep": "T",
-   "vi_tri": 9425256,
+   "vi_tri": 9425468,
    "so_byte": 147456
   },
   {
    "ten": "blocks.6.attn.rel_bias",
    "phep": "relb",
-   "vi_tri": 9572724,
+   "vi_tri": 9572936,
    "so_byte": 240000
   },
   {
    "ten": "blocks.6.attn.qkv.bias",
    "phep": "id",
-   "vi_tri": 9812752,
+   "vi_tri": 9812964,
    "so_byte": 2304
   },
   {
    "ten": "blocks.6.attn.qkv.weight",
    "phep": "T",
-   "vi_tri": 9815068,
+   "vi_tri": 9815280,
    "so_byte": 442368
   },
   {
    "ten": "blocks.6.ln1.bias",
    "phep": "id",
-   "vi_tri": 10257448,
+   "vi_tri": 10257660,
    "so_byte": 768
   },
   {
    "ten": "blocks.6.ln1.weight",
    "phep": "id",
-   "vi_tri": 10258228,
+   "vi_tri": 10258440,
    "so_byte": 768
   },
   {
    "ten": "blocks.5.ff2.bias",
    "phep": "id",
-   "vi_tri": 10259040,
+   "vi_tri": 10259236,
    "so_byte": 768
   },
   {
    "ten": "blocks.5.ff2.weight",
    "phep": "T",
-   "vi_tri": 10259820,
+   "vi_tri": 10260016,
    "so_byte": 589824
   },
   {
    "ten": "blocks.5.ff1.bias",
    "phep": "id",
-   "vi_tri": 10849704,
+   "vi_tri": 10849900,
    "so_byte": 3072
   },
   {
    "ten": "blocks.5.ff1.weight",
    "phep": "T",
-   "vi_tri": 10852788,
+   "vi_tri": 10852984,
    "so_byte": 589824
   },
   {
    "ten": "blocks.5.ln2.bias",
    "phep": "id",
-   "vi_tri": 11442624,
+   "vi_tri": 11442820,
    "so_byte": 768
   },
   {
    "ten": "blocks.5.ln2.weight",
    "phep": "id",
-   "vi_tri": 11443404,
+   "vi_tri": 11443600,
    "so_byte": 768
   },
   {
    "ten": "blocks.5.attn.proj.bias",
    "phep": "id",
-   "vi_tri": 11444216,
+   "vi_tri": 11444396,
    "so_byte": 768
   },
   {
    "ten": "blocks.5.attn.proj.weight",
    "phep": "T",
-   "vi_tri": 11444996,
+   "vi_tri": 11445176,
    "so_byte": 147456
   },
   {
    "ten": "blocks.5.attn.rel_bias",
    "phep": "relb",
-   "vi_tri": 11592464,
+   "vi_tri": 11592644,
    "so_byte": 240000
   },
   {
    "ten": "blocks.5.attn.qkv.bias",
    "phep": "id",
-   "vi_tri": 11832492,
+   "vi_tri": 11832672,
    "so_byte": 2304
   },
   {
    "ten": "blocks.5.attn.qkv.weight",
    "phep": "T",
-   "vi_tri": 11834808,
+   "vi_tri": 11834988,
    "so_byte": 442368
   },
   {
    "ten": "blocks.5.ln1.bias",
    "phep": "id",
-   "vi_tri": 12277188,
+   "vi_tri": 12277368,
    "so_byte": 768
   },
   {
    "ten": "blocks.5.ln1.weight",
    "phep": "id",
-   "vi_tri": 12277968,
+   "vi_tri": 12278148,
    "so_byte": 768
   },
   {
    "ten": "blocks.4.ff2.bias",
    "phep": "id",
-   "vi_tri": 12278780,
+   "vi_tri": 12278944,
    "so_byte": 768
   },
   {
    "ten": "blocks.4.ff2.weight",
    "phep": "T",
-   "vi_tri": 12279560,
+   "vi_tri": 12279724,
    "so_byte": 589824
   },
   {
    "ten": "blocks.4.ff1.bias",
    "phep": "id",
-   "vi_tri": 12869444,
+   "vi_tri": 12869608,
    "so_byte": 3072
   },
   {
    "ten": "blocks.4.ff1.weight",
    "phep": "T",
-   "vi_tri": 12872528,
+   "vi_tri": 12872692,
    "so_byte": 589824
   },
   {
    "ten": "blocks.4.ln2.bias",
    "phep": "id",
-   "vi_tri": 13462364,
+   "vi_tri": 13462528,
    "so_byte": 768
   },
   {
    "ten": "blocks.4.ln2.weight",
    "phep": "id",
-   "vi_tri": 13463144,
+   "vi_tri": 13463308,
    "so_byte": 768
   },
   {
    "ten": "blocks.4.attn.proj.bias",
    "phep": "id",
-   "vi_tri": 13463956,
+   "vi_tri": 13464104,
    "so_byte": 768
   },
   {
    "ten": "blocks.4.attn.proj.weight",
    "phep": "T",
-   "vi_tri": 13464736,
+   "vi_tri": 13464884,
    "so_byte": 147456
   },
   {
    "ten": "blocks.4.attn.rel_bias",
    "phep": "relb",
-   "vi_tri": 13612204,
+   "vi_tri": 13612352,
    "so_byte": 240000
   },
   {
    "ten": "blocks.4.attn.qkv.bias",
    "phep": "id",
-   "vi_tri": 13852232,
+   "vi_tri": 13852380,
    "so_byte": 2304
   },
   {
    "ten": "blocks.4.attn.qkv.weight",
    "phep": "T",
-   "vi_tri": 13854548,
+   "vi_tri": 13854696,
    "so_byte": 442368
   },
   {
    "ten": "blocks.4.ln1.bias",
    "phep": "id",
-   "vi_tri": 14296928,
+   "vi_tri": 14297076,
    "so_byte": 768
   },
   {
    "ten": "blocks.4.ln1.weight",
    "phep": "id",
-   "vi_tri": 14297708,
+   "vi_tri": 14297856,
    "so_byte": 768
   },
   {
    "ten": "blocks.3.ff2.bias",
    "phep": "id",
-   "vi_tri": 14298520,
+   "vi_tri": 14298652,
    "so_byte": 768
   },
   {
    "ten": "blocks.3.ff2.weight",
    "phep": "T",
-   "vi_tri": 14299300,
+   "vi_tri": 14299432,
    "so_byte": 589824
   },
   {
    "ten": "blocks.3.ff1.bias",
    "phep": "id",
-   "vi_tri": 14889184,
+   "vi_tri": 14889316,
    "so_byte": 3072
   },
   {
    "ten": "blocks.3.ff1.weight",
    "phep": "T",
-   "vi_tri": 14892268,
+   "vi_tri": 14892400,
    "so_byte": 589824
   },
   {
    "ten": "blocks.3.ln2.bias",
    "phep": "id",
-   "vi_tri": 15482104,
+   "vi_tri": 15482236,
    "so_byte": 768
   },
   {
    "ten": "blocks.3.ln2.weight",
    "phep": "id",
-   "vi_tri": 15482884,
+   "vi_tri": 15483016,
    "so_byte": 768
   },
   {
    "ten": "blocks.3.attn.proj.bias",
    "phep": "id",
-   "vi_tri": 15483696,
+   "vi_tri": 15483812,
    "so_byte": 768
   },
   {
    "ten": "blocks.3.attn.proj.weight",
    "phep": "T",
-   "vi_tri": 15484476,
+   "vi_tri": 15484592,
    "so_byte": 147456
   },
   {
    "ten": "blocks.3.attn.rel_bias",
    "phep": "relb",
-   "vi_tri": 15631944,
+   "vi_tri": 15632060,
    "so_byte": 240000
   },
   {
    "ten": "blocks.3.attn.qkv.bias",
    "phep": "id",
-   "vi_tri": 15871972,
+   "vi_tri": 15872088,
    "so_byte": 2304
   },
   {
    "ten": "blocks.3.attn.qkv.weight",
    "phep": "T",
-   "vi_tri": 15874288,
+   "vi_tri": 15874404,
    "so_byte": 442368
   },
   {
    "ten": "blocks.3.ln1.bias",
    "phep": "id",
-   "vi_tri": 16316668,
+   "vi_tri": 16316784,
    "so_byte": 768
   },
   {
    "ten": "blocks.3.ln1.weight",
    "phep": "id",
-   "vi_tri": 16317448,
+   "vi_tri": 16317564,
    "so_byte": 768
   },
   {
    "ten": "blocks.2.ff2.bias",
    "phep": "id",
-   "vi_tri": 16318260,
+   "vi_tri": 16318360,
    "so_byte": 768
   },
   {
    "ten": "blocks.2.ff2.weight",
    "phep": "T",
-   "vi_tri": 16319040,
+   "vi_tri": 16319140,
    "so_byte": 589824
   },
   {
    "ten": "blocks.2.ff1.bias",
    "phep": "id",
-   "vi_tri": 16908924,
+   "vi_tri": 16909024,
    "so_byte": 3072
   },
   {
    "ten": "blocks.2.ff1.weight",
    "phep": "T",
-   "vi_tri": 16912008,
+   "vi_tri": 16912108,
    "so_byte": 589824
   },
   {
    "ten": "blocks.2.ln2.bias",
    "phep": "id",
-   "vi_tri": 17501844,
+   "vi_tri": 17501944,
    "so_byte": 768
   },
   {
    "ten": "blocks.2.ln2.weight",
    "phep": "id",
-   "vi_tri": 17502624,
+   "vi_tri": 17502724,
    "so_byte": 768
   },
   {
    "ten": "blocks.2.attn.proj.bias",
    "phep": "id",
-   "vi_tri": 17503436,
+   "vi_tri": 17503520,
    "so_byte": 768
   },
   {
    "ten": "blocks.2.attn.proj.weight",
    "phep": "T",
-   "vi_tri": 17504216,
+   "vi_tri": 17504300,
    "so_byte": 147456
   },
   {
    "ten": "blocks.2.attn.rel_bias",
    "phep": "relb",
-   "vi_tri": 17651684,
+   "vi_tri": 17651768,
    "so_byte": 240000
   },
   {
    "ten": "blocks.2.attn.qkv.bias",
    "phep": "id",
-   "vi_tri": 17891712,
+   "vi_tri": 17891796,
    "so_byte": 2304
   },
   {
    "ten": "blocks.2.attn.qkv.weight",
    "phep": "T",
-   "vi_tri": 17894028,
+   "vi_tri": 17894112,
    "so_byte": 442368
   },
   {
    "ten": "blocks.2.ln1.bias",
    "phep": "id",
-   "vi_tri": 18336408,
+   "vi_tri": 18336492,
    "so_byte": 768
   },
   {
    "ten": "blocks.2.ln1.weight",
    "phep": "id",
-   "vi_tri": 18337188,
+   "vi_tri": 18337272,
    "so_byte": 768
   },
   {
    "ten": "blocks.1.ff2.bias",
    "phep": "id",
-   "vi_tri": 18338000,
+   "vi_tri": 18338068,
    "so_byte": 768
   },
   {
    "ten": "blocks.1.ff2.weight",
    "phep": "T",
-   "vi_tri": 18338780,
+   "vi_tri": 18338848,
    "so_byte": 589824
   },
   {
    "ten": "blocks.1.ff1.bias",
    "phep": "id",
-   "vi_tri": 18928664,
+   "vi_tri": 18928732,
    "so_byte": 3072
   },
   {
    "ten": "blocks.1.ff1.weight",
    "phep": "T",
-   "vi_tri": 18931748,
+   "vi_tri": 18931816,
    "so_byte": 589824
   },
   {
    "ten": "blocks.1.ln2.bias",
    "phep": "id",
-   "vi_tri": 19521584,
+   "vi_tri": 19521652,
    "so_byte": 768
   },
   {
    "ten": "blocks.1.ln2.weight",
    "phep": "id",
-   "vi_tri": 19522364,
+   "vi_tri": 19522432,
    "so_byte": 768
   },
   {
    "ten": "blocks.1.attn.proj.bias",
    "phep": "id",
-   "vi_tri": 19523176,
+   "vi_tri": 19523228,
    "so_byte": 768
   },
   {
    "ten": "blocks.1.attn.proj.weight",
    "phep": "T",
-   "vi_tri": 19523956,
+   "vi_tri": 19524008,
    "so_byte": 147456
   },
   {
    "ten": "blocks.1.attn.rel_bias",
    "phep": "relb",
-   "vi_tri": 19671424,
+   "vi_tri": 19671476,
    "so_byte": 240000
   },
   {
    "ten": "blocks.1.attn.qkv.bias",
    "phep": "id",
-   "vi_tri": 19911452,
+   "vi_tri": 19911504,
    "so_byte": 2304
   },
   {
    "ten": "blocks.1.attn.qkv.weight",
    "phep": "T",
-   "vi_tri": 19913768,
+   "vi_tri": 19913820,
    "so_byte": 442368
   },
   {
    "ten": "blocks.1.ln1.bias",
    "phep": "id",
-   "vi_tri": 20356148,
+   "vi_tri": 20356200,
    "so_byte": 768
   },
   {
    "ten": "blocks.1.ln1.weight",
    "phep": "id",
-   "vi_tri": 20356928,
+   "vi_tri": 20356980,
    "so_byte": 768
   },
   {
    "ten": "blocks.0.ff2.bias",
    "phep": "id",
-   "vi_tri": 20357740,
+   "vi_tri": 20357776,
    "so_byte": 768
   },
   {
    "ten": "blocks.0.ff2.weight",
    "phep": "T",
-   "vi_tri": 20358520,
+   "vi_tri": 20358556,
    "so_byte": 589824
   },
   {
    "ten": "blocks.0.ff1.bias",
    "phep": "id",
-   "vi_tri": 20948404,
+   "vi_tri": 20948440,
    "so_byte": 3072
   },
   {
    "ten": "blocks.0.ff1.weight",
    "phep": "T",
-   "vi_tri": 20951488,
+   "vi_tri": 20951524,
    "so_byte": 589824
   },
   {
    "ten": "blocks.0.ln2.bias",
    "phep": "id",
-   "vi_tri": 21541324,
+   "vi_tri": 21541360,
    "so_byte": 768
   },
   {
    "ten": "blocks.0.ln2.weight",
    "phep": "id",
-   "vi_tri": 21542104,
+   "vi_tri": 21542140,
    "so_byte": 768
   },
   {
    "ten": "blocks.0.attn.proj.bias",
    "phep": "id",
-   "vi_tri": 21542916,
+   "vi_tri": 21542936,
    "so_byte": 768
   },
   {
    "ten": "blocks.0.attn.proj.weight",
    "phep": "T",
-   "vi_tri": 21543696,
+   "vi_tri": 21543716,
    "so_byte": 147456
   },
   {
    "ten": "blocks.0.attn.rel_bias",
    "phep": "relb",
-   "vi_tri": 21691164,
+   "vi_tri": 21691184,
    "so_byte": 240000
   },
   {
    "ten": "blocks.0.attn.qkv.bias",
    "phep": "id",
-   "vi_tri": 21931192,
+   "vi_tri": 21931212,
    "so_byte": 2304
   },
   {
    "ten": "blocks.0.attn.qkv.weight",
    "phep": "T",
-   "vi_tri": 21933508,
+   "vi_tri": 21933528,
    "so_byte": 442368
   },
   {
    "ten": "blocks.0.ln1.bias",
    "phep": "id",
-   "vi_tri": 22375888,
+   "vi_tri": 22375908,
    "so_byte": 768
   },
   {
    "ten": "blocks.0.ln1.weight",
    "phep": "id",
-   "vi_tri": 22376668,
+   "vi_tri": 22376688,
    "so_byte": 768
   },
   {
    "ten": "pos_embed",
    "phep": "id",
-   "vi_tri": 22377480,
+   "vi_tri": 22377484,
    "so_byte": 76800
   },
   {
    "ten": "embed.bias",
    "phep": "id",
-   "vi_tri": 22454292,
+   "vi_tri": 22454296,
    "so_byte": 768
   },
   {
    "ten": "embed.weight",
    "phep": "T",
-   "vi_tri": 22455072,
+   "vi_tri": 22455076,
    "so_byte": 156672
   }
  ]

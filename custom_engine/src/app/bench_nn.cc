@@ -39,6 +39,7 @@
 #include <vector>
 
 #include "app/cli.h"
+#include "app/backend_factory.h"
 #include "app/variant_setup.h"
 #include "chess/board.h"
 #include "chess/position.h"
@@ -82,6 +83,12 @@ std::unique_ptr<lczero::Backend> MakeRawOnnx(const EngineOptions& o,
   if (o.sp_provider == "cuda" || o.sp_provider == "tensorrt") {
     bo = "provider=" + o.sp_provider;
     for (const auto& kv : o.sp_trt_opts) bo += ",trt." + kv;
+  } else if (o.sp_provider == "gpu") {   // Android GPU (TFLite): batch fixed by the .tflite; --nnapi-opt fp32=1 -> gpu.fp32=1
+    bo = "provider=gpu,threads=" + std::to_string(std::max(1, o.sp_backend_threads));
+    for (const auto& kv : o.sp_nnapi_opts) bo += ",gpu." + kv;
+    d->Set<std::string>(lczero::SharedBackendParams::kBackendOptionsId, bo);
+    if (opts_out) *opts_out = bo;
+    return make_network_backend(parser.GetOptionsDict());
   } else if (o.sp_provider == "dml" || o.sp_provider == "xnnpack" || o.sp_provider == "nnapi") {
     bo = "provider=" + o.sp_provider + ",threads=" + std::to_string(std::max(1, o.sp_backend_threads));
     for (const auto& kv : o.sp_nnapi_opts) bo += ",nnapi." + kv;

@@ -72,11 +72,13 @@ class _Do:
         wt = self.nut("Transpose", [goc + ".weight"], "wt", perm=[1, 0])
         return self.nut("Add", [self.nut("MatMul", [x, wt]), goc + ".bias"])
 
-    def gelu(self, x):
-        """GELU chính xác như F.gelu mặc định: 0,5 x (1 + erf(x / căn 2))."""
-        e = self.nut("Erf", [self.nut("Mul", [x, self.hang(1.0 / math.sqrt(2.0), np.float32)])])
-        return self.nut("Mul", [self.nut("Mul", [x, self.hang(0.5, np.float32)]),
-                                self.nut("Add", [e, self.hang(1.0, np.float32)])])
+    def linear_gelu(self, x, goc):
+        """gelu(x @ W^T + b) bằng BiasGelu (com.microsoft) của ONNX Runtime: đúng phép tính của gelu(linear(..)) nhưng một
+        nhân thay cho chuỗi Mul / Erf / Add / Mul viết tay, mà ORT không tự gộp được (đo 2026-11-29: Erf chiếm
+        15% thời gian CPU trên máy tính; trên Galaxy A36 khung chậm gấp đôi bản gộp của train.fuse_onnx, 42 / 84 thế mỗi
+        giây ở lô 16). train.fuse_onnx ra đúng các nút BiasGelu này."""
+        wt = self.nut("Transpose", [goc + ".weight"], "wt", perm=[1, 0])
+        return self.nut("BiasGelu", [self.nut("MatMul", [x, wt]), goc + ".bias"], domain="com.microsoft")
 
     def ln(self, x, goc):
         return self.nut("LayerNormalization", [x, goc + ".weight", goc + ".bias"], "ln", axis=-1, epsilon=1e-5)
@@ -103,17 +105,17 @@ def dung_do_thi(d_model=192, layers=10, heads=6):
         att = g.nut("Softmax", [g.nut("Add", [att, bias])], axis=-1)
         o = g.nut("Reshape", [g.nut("Transpose", [g.nut("MatMul", [att, v])], perm=[0, 2, 1, 3]), g.hang([-1, SQUARES, d_model])])
         h = g.nut("Add", [h, g.linear(o, p + ".attn.proj")])
-        f = g.linear(g.gelu(g.linear(g.ln(h, p + ".ln2"), p + ".ff1")), p + ".ff2")
+        f = g.linear(g.linear_gelu(g.ln(h, p + ".ln2"), p + ".ff1"), p + ".ff2")
         h = g.nut("Add", [h, f])
     h = g.ln(h, "final_ln")
     pol = g.nut("Reshape", [g.nut("Transpose", [g.linear(h, "pol_head")], perm=[0, 2, 1]), g.hang([-1, POLICY_SIZE])])
     # Hai đầu FC giữ dạng 3 chiều [B,1,k]: ở dạng 2 chiều ORT gộp MatMul+Add thành Gemm, mà Gemm của XNNPACK (ORT 1.18)
     # giữ hình dạng của lần chạy đầu nên hỏng khi cỡ lô đổi (MCTS gửi lô 1..16).
-    v = g.nut("Reshape", [g.gelu(g.linear(h, "val_proj")), g.hang([-1, 1, net.val_fc1.in_features])])
-    v = g.nut("Reshape", [g.linear(g.gelu(g.linear(v, "val_fc1")), "val_fc2"), g.hang([-1, 3])])
+    v = g.nut("Reshape", [g.linear_gelu(h, "val_proj"), g.hang([-1, 1, net.val_fc1.in_features])])
+    v = g.nut("Reshape", [g.linear(g.linear_gelu(v, "val_fc1"), "val_fc2"), g.hang([-1, 3])])
     v = g.nut("Softmax", [v], axis=1)
-    m = g.nut("Reshape", [g.gelu(g.linear(h, "mlh_proj")), g.hang([-1, 1, net.mlh_fc1.in_features])])
-    m = g.nut("Reshape", [g.linear(g.gelu(g.linear(m, "mlh_fc1")), "mlh_fc2"), g.hang([-1, 1])])
+    m = g.nut("Reshape", [g.linear_gelu(h, "mlh_proj"), g.hang([-1, 1, net.mlh_fc1.in_features])])
+    m = g.nut("Reshape", [g.linear(g.linear_gelu(m, "mlh_fc1"), "mlh_fc2"), g.hang([-1, 1])])
     g.nodes += [helper.make_node("Identity", [x], [ten], name="ra_" + ten) for x, ten in ((pol, "policy"), (v, "value"), (m, "mlh"))]
 
     ws = []
@@ -126,7 +128,8 @@ def dung_do_thi(d_model=192, layers=10, heads=6):
     io = lambda ten, *dims: helper.make_tensor_value_info(ten, TensorProto.FLOAT, ["batch", *dims])
     graph = helper.make_graph(g.nodes, "fairyzero_khung", [io("input", NUM_PLANES, 10, 10)],
                               [io("policy", POLICY_SIZE), io("value", 3), io("mlh", 1)], initializer=g.consts + ws)
-    model = helper.make_model(graph, opset_imports=[helper.make_opsetid("", OPSET)], producer_name="khung_mang.py")
+    model = helper.make_model(graph, opset_imports=[helper.make_opsetid("", OPSET), helper.make_opsetid("com.microsoft", 1)],
+                              producer_name="khung_mang.py")
     model.ir_version = 8                                                         # ORT 1.18 đọc tới IR 9
     ghep = {"phien_ban": PHIEN_BAN, "kien_truc": {"d_model": d_model, "layers": layers, "heads": heads},
             "tep_trong_so": TEP_TRONG_SO, "tong_byte": tong, "tensor": bang}

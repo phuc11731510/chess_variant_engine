@@ -5,28 +5,33 @@ import 'package:flutter/services.dart' show FilteringTextInputFormatter;
 
 import '../config/desktop_settings.dart';
 import '../config/launch_config.dart';
+import '../engine/engine_service.dart' show EngineService;
+import '../engine/native_ffi_engine.dart' show FfiUciTransport;
+import '../engine/uci_process_engine.dart' show UciProcessEngine;
 import '../main.dart' show BoardScreen;
 import '../mang/kho_mang.dart';
 import 'kho_mang_screen.dart';
 
-/// Màn hình chính trên máy tính (mở app không kèm chế độ ở dòng lệnh): chọn mạng trong Kho mạng (tải `gen<N>.pt` từ
-/// Release, đổi ngay trên máy), GPU / CPU, rồi Xem tự đấu, Chơi với máy, hoặc xem lại một ván tự đấu đã ghi. Mọi cài
-/// đặt được nhớ ([DesktopSettings]). [autoSelfPlay] (`--tu-dau`, xem_tu_dau.bat): mở thẳng xem tự đấu với cài đặt đã lưu.
+/// Màn hình chính (máy tính: mở app không kèm chế độ ở dòng lệnh; điện thoại: app FairyZero `vn.fairyzero.gui`): chọn mạng
+/// trong Kho mạng (tải `gen<N>.pt` từ Release, đổi ngay trên máy), thiết bị chạy mạng, rồi Xem tự đấu, Chơi với máy, hoặc
+/// xem lại một ván đã ghi. Mọi cài đặt được nhớ ([DesktopSettings]). [autoSelfPlay] (`--tu-dau`, xem_tu_dau.bat): mở thẳng
+/// xem tự đấu với cài đặt đã lưu.
 class DesktopHome extends StatefulWidget {
   final bool autoSelfPlay;
 
-  /// Kho mã (engine, tu_dau_log, bộ sinh thế khởi đầu); null = tự tìm từ chỗ đặt app. [enginePath] ghi đè engine.
-  final RepoPaths? repo;
+  /// Chỗ của engine, nhật ký, cài đặt, bộ sinh thế khởi đầu ([RepoPaths] / `MobilePaths`); null = tìm kho mã từ chỗ đặt
+  /// app. [enginePath] ghi đè engine.
+  final HomePaths? paths;
   final String? enginePath;
-  const DesktopHome({super.key, this.autoSelfPlay = false, this.repo, this.enginePath});
+  const DesktopHome({super.key, this.autoSelfPlay = false, this.paths, this.enginePath});
 
   @override
   State<DesktopHome> createState() => _DesktopHomeState();
 }
 
 class _DesktopHomeState extends State<DesktopHome> {
-  late final DesktopSettings _s = DesktopSettings.load();
-  late final RepoPaths? _repo = widget.repo ?? RepoPaths.detect();
+  late final HomePaths? _repo = widget.paths ?? RepoPaths.detect();
+  late final DesktopSettings _s = DesktopSettings.load(_repo?.settingsPath);
   KhoMang? _kho;
   List<MangDaTai> _nets = [];
 
@@ -37,7 +42,17 @@ class _DesktopHomeState extends State<DesktopHome> {
   String? _warn;
 
   String? get _engine => widget.enginePath ?? _repo?.engine;
-  bool get _engineOk => _engine != null && File(_engine!).existsSync();
+
+  /// Engine nằm trong app (điện thoại): không có tệp engine riêng.
+  bool get _inApp => _repo != null && _repo.engine == null && widget.enginePath == null;
+  bool get _engineOk => _inApp || (_engine != null && File(_engine!).existsSync());
+
+  /// Engine của một chế độ chơi: điện thoại nói UCI với engine trong app qua FFI; máy tính chạy tiến trình riêng (mặc định).
+  EngineService Function(LaunchConfig)? get _engineFactory =>
+      _inApp ? (c) => UciProcessEngine(c, transport: FfiUciTransport()) : null;
+
+  /// Màn hẹp (điện thoại dọc): mỗi dòng cài đặt xếp nhãn / ô / ghi chú chồng lên nhau.
+  bool get _narrow => MediaQuery.sizeOf(context).width < 640;
 
   MangDaTai? get _net {
     if (_nets.isEmpty) return null;
@@ -47,8 +62,7 @@ class _DesktopHomeState extends State<DesktopHome> {
   @override
   void initState() {
     super.initState();
-    final r = _repo;
-    if (r != null) KhoMang.layMangPy = r.layMang;
+    KhoMang.layMangPy = _repo?.layMang;
     _s.save(); // ghi đủ mọi tham số (kể cả mặc định mới) vào cai_dat.json để chỉnh tay được
     _init();
   }
@@ -103,7 +117,9 @@ class _DesktopHomeState extends State<DesktopHome> {
     if (!mounted) return null;
     setState(() {
       _busy = null;
-      _warn = fen == null ? 'Không sinh được thế khởi đầu ngẫu nhiên (cần py -3): dùng thế chuẩn.' : null;
+      _warn = fen == null
+          ? 'Không sinh được thế khởi đầu ngẫu nhiên${_inApp ? '' : ' (cần py -3)'}: dùng thế chuẩn.'
+          : null;
     });
     return fen;
   }
@@ -116,14 +132,37 @@ class _DesktopHomeState extends State<DesktopHome> {
   String _num(double v) => v == v.roundToDouble() ? v.toStringAsFixed(0) : '$v';
   String _think(ThinkMode m, int visits, int ms) =>
       m == ThinkMode.visits ? '$visits lượt / nước' : '${_num(ms / 1000)} giây / nước';
-  String get _providerText => _s.provider == 'dml' ? 'GPU (DirectML)' : 'CPU';
+  String get _providerText => DesktopSettings.providerName(_s.provider);
+
+  /// Mạng engine nạp: (WeightsFile, mạng GPU). Máy tính: bản ONNX gộp (hoặc khung). Điện thoại: 'gpu' chạy .tflite,
+  /// 'dual' chạy khung ONNX trên CPU + .tflite trên GPU, 'cpu' chỉ khung ONNX; .tflite tạo lần đầu cần (~1-2 giây).
+  Future<(String, String?)?> _models(MangDaTai net) async {
+    if (!_inApp) return (net.desktopOnnx, null);
+    if (_s.provider == 'cpu') return (net.onnx, null);
+    setState(() => _busy = 'Đang chuẩn bị mạng GPU…');
+    try {
+      final gpu = await _kho!.ensureGpu(net);
+      return (_s.provider == 'gpu' ? gpu : net.onnx, gpu);
+    } catch (e) {
+      if (mounted) setState(() => _warn = 'Không tạo được mạng GPU: $e');
+      return null;
+    } finally {
+      if (mounted) setState(() => _busy = null);
+    }
+  }
+
+  /// Điện thoại: 4 luồng CPU cho mạng (Galaxy A36: 4 nhân lớn; 5 luồng trở lên chậm hẳn vì nhân nhỏ kéo cả nhóm).
+  int? get _cpuThreads => _inApp ? 4 : null;
 
   Future<void> _startSelfPlay({bool replace = false}) async {
     final net = _ready();
     if (net == null || _busy != null) return;
     final fen = await _startFen(_s.spRandomStart);
     if (!mounted) return;
-    final cfg = _s.selfPlayConfig(engine: _engine!, model: net.desktopOnnx, startFen: fen, logDir: _repo?.logDir);
+    final m = await _models(net);
+    if (m == null || !mounted) return;
+    final cfg = _s.selfPlayConfig(engine: _engine ?? '', model: m.$1, gpuModel: m.$2, cpuThreads: _cpuThreads,
+        startFen: fen, logDir: _repo?.logDir);
     final title = 'Xem tự đấu · gen${net.gen} · $_providerText · ${_think(_s.spMode, _s.spVisits, _s.spMs)} · '
         'T ${_num(_s.spTemperature)} · bỏ nước kém quá ${_s.spEloCutoff > 0 ? '${_num(_s.spEloCutoff)} Elo' : '(tắt)'} · '
         '${_s.spNoise ? 'có' : 'không'} nhiễu · ${fen == null ? 'thế chuẩn' : 'thế ngẫu nhiên'}';
@@ -131,6 +170,7 @@ class _DesktopHomeState extends State<DesktopHome> {
       BoardScreen(
         key: UniqueKey(),
         config: cfg,
+        engineFactory: _engineFactory,
         desktopBar: true,
         title: title,
         onNewGame: () => _startSelfPlay(replace: true),
@@ -144,7 +184,10 @@ class _DesktopHomeState extends State<DesktopHome> {
     if (net == null || _busy != null) return;
     final fen = await _startFen(_s.plRandomStart);
     if (!mounted) return;
-    final cfg = _s.playConfig(engine: _engine!, model: net.desktopOnnx, startFen: fen, logDir: _repo?.playLogDir);
+    final m = await _models(net);
+    if (m == null || !mounted) return;
+    final cfg = _s.playConfig(engine: _engine ?? '', model: m.$1, gpuModel: m.$2, cpuThreads: _cpuThreads,
+        startFen: fen, logDir: _repo?.playLogDir);
     final title = 'Chơi với máy · bạn cầm ${_s.plWhite ? 'Trắng' : 'Đen'} · gen${net.gen} · $_providerText · '
         'máy nghĩ ${_think(_s.plMode, _s.plVisits, _s.plMs)} · T ${_num(_s.plTemperature)}'
         '${_s.plTemperature > 0 ? ' · bỏ nước kém quá ${_s.plEloCutoff > 0 ? '${_num(_s.plEloCutoff)} Elo' : '(tắt)'}' : ''}'
@@ -153,6 +196,7 @@ class _DesktopHomeState extends State<DesktopHome> {
       BoardScreen(
         key: UniqueKey(),
         config: cfg,
+        engineFactory: _engineFactory,
         desktopBar: true,
         title: title,
         onNewGame: () => _startPlay(replace: true),
@@ -171,8 +215,9 @@ class _DesktopHomeState extends State<DesktopHome> {
     try {
       black = _isPlayLog(f) && f.readAsLinesSync().take(3).any((l) => l.contains('bạn cầm Đen'));
     } catch (_) {}
-    // Xem lại chỉ cần luật của engine; mạng (nếu có) để engine khởi động như mọi lần, chạy bằng CPU.
-    final cfg = LaunchConfig(enginePath: _engine!, modelPath: _net?.desktopOnnx, provider: 'cpu', replayPath: f.path,
+    // Xem lại chỉ cần luật của engine (điện thoại: engine trong app, chỉ luật); máy tính: mạng (nếu có) để engine khởi động
+    // như mọi lần, chạy bằng CPU.
+    final cfg = LaunchConfig(enginePath: _engine ?? '', modelPath: _net?.desktopOnnx, provider: 'cpu', replayPath: f.path,
         humanPlaysWhite: !black);
     final kind = _isPlayLog(f) ? 'ván chơi' : 'ván tự đấu';
     _open(BoardScreen(key: UniqueKey(), config: cfg, desktopBar: true, title: 'Xem lại $kind · ${tenTep(f.path)}'));
@@ -256,7 +301,20 @@ class _DesktopHomeState extends State<DesktopHome> {
     ),
   );
 
-  Widget _row(String label, Widget field, {String? note}) => Padding(
+  Widget _row(String label, Widget field, {String? note}) => _narrow
+      ? Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(label, style: const TextStyle(color: Colors.white70)),
+            const SizedBox(height: 4),
+            field,
+            if (note != null) ...[
+              const SizedBox(height: 3),
+              Text(note, style: const TextStyle(color: Colors.white38, fontSize: 12)),
+            ],
+          ]),
+        )
+      : Padding(
     padding: const EdgeInsets.symmetric(vertical: 5),
     child: Row(children: [
       SizedBox(width: 230, child: Text(label, style: const TextStyle(color: Colors.white70))),
@@ -271,7 +329,7 @@ class _DesktopHomeState extends State<DesktopHome> {
   /// Ô nhập số (nguyên hoặc thập phân, >= 0); giá trị hợp lệ mới được ghi qua [onChanged].
   /// Ô nhập số (nguyên hoặc thập phân; >= 0, hoặc mọi số nếu [negative]); giá trị hợp lệ mới được ghi qua [onChanged].
   Widget _numField(String key, num value, void Function(num) onChanged,
-          {bool decimal = false, bool positive = true, bool negative = false, double width = 110}) =>
+          {bool decimal = false, bool positive = true, bool negative = false, double width = 110, String? suffix}) =>
       SizedBox(
         width: width,
         child: TextFormField(
@@ -281,7 +339,7 @@ class _DesktopHomeState extends State<DesktopHome> {
           inputFormatters: [
             FilteringTextInputFormatter.allow(RegExp('[0-9${decimal ? '.,' : ''}${negative ? '-' : ''}]')),
           ],
-          decoration: const InputDecoration(isDense: true, border: OutlineInputBorder()),
+          decoration: InputDecoration(isDense: true, border: const OutlineInputBorder(), suffixText: suffix),
           onChanged: (t) {
             final v = decimal ? double.tryParse(t.replaceAll(',', '.')) : int.tryParse(t);
             if (v == null || (!negative && v < 0) || (positive && v == 0)) return;
@@ -321,8 +379,9 @@ class _DesktopHomeState extends State<DesktopHome> {
         tilePadding: EdgeInsets.zero,
         childrenPadding: const EdgeInsets.only(bottom: 8),
         title: const Text('Nâng cao: tham số tìm kiếm', style: TextStyle(fontSize: 14, color: Colors.white70)),
-        subtitle: const Text('mặc định như lúc sinh dữ liệu; lưu trong cai_dat.json, chỉnh tay được khi app tắt',
-            style: TextStyle(fontSize: 11, color: Colors.white38)),
+        subtitle: Text(
+            'mặc định như lúc sinh dữ liệu; lưu trong ${_s.path ?? 'cai_dat.json'}, chỉnh tay được khi app tắt',
+            style: const TextStyle(fontSize: 11, color: Colors.white38)),
         children: [
           real('cpuct', p.cpuct, (v) => p.cpuct = v, 'hệ số khám phá PUCT: lớn = tìm rộng, nhỏ = đào sâu nước đang tốt'),
           real('cpuct-factor', p.cpuctFactor, (v) => p.cpuctFactor = v, 'tăng cpuct theo số lượt thăm (0 = cố định)'),
@@ -334,9 +393,12 @@ class _DesktopHomeState extends State<DesktopHome> {
           real('noise-epsilon', p.noiseEpsilon, (v) => p.noiseEpsilon = v, 'phần nhiễu trộn vào prior ở gốc (khi bật nhiễu)'),
           real('noise-alpha', p.noiseAlpha, (v) => p.noiseAlpha = v, 'độ nhọn của nhiễu Dirichlet: nhỏ = dồn vào ít nước'),
           _row('minibatch-size', _optIntField('$key.mb', p.minibatch, (v) => p.minibatch = v, 'tự động'),
-              note: 'số lượt thăm gom một lô; trống = 32 (CPU) / ${LaunchConfig.dmlBatch} (DirectML)'),
-          _row('FixedBatch', _optIntField('$key.fb', p.fixedBatch, (v) => p.fixedBatch = v, 'tự động'),
-              note: 'cỡ lô gửi lên mạng; trống = 16 (CPU) / ${LaunchConfig.dmlBatch} (DirectML)'),
+              note: _inApp
+                  ? 'số lượt thăm một luồng tìm gom thành một lô; trống = ${LaunchConfig.mobileBatch}'
+                  : 'số lượt thăm gom một lô; trống = 32 (CPU) / ${LaunchConfig.dmlBatch} (DirectML)'),
+          if (!_inApp)
+            _row('FixedBatch', _optIntField('$key.fb', p.fixedBatch, (v) => p.fixedBatch = v, 'tự động'),
+                note: 'cỡ lô gửi lên mạng; trống = 16 (CPU) / ${LaunchConfig.dmlBatch} (DirectML)'),
           _row('nn-cache-size', _numField('$key.cache', p.nnCache, (v) => p.nnCache = v.toInt(), positive: false, width: 130),
               note: 'số thế giữ đánh giá của mạng trong bộ nhớ đệm (mỗi thế vài KB)'),
           _row('Giữ cây giữa các nước (ReuseTree)', _switch(p.reuseTree, (x) => p.reuseTree = x)),
@@ -395,7 +457,7 @@ class _DesktopHomeState extends State<DesktopHome> {
       void Function(int) setVisits, void Function(int) setMs, String keyPrefix) {
     return _row(
       label,
-      Row(children: [
+      Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 12, runSpacing: 8, children: [
         SegmentedButton<ThinkMode>(
           segments: const [
             ButtonSegment(value: ThinkMode.visits, label: Text('Số lượt thăm')),
@@ -407,13 +469,11 @@ class _DesktopHomeState extends State<DesktopHome> {
             _save();
           },
         ),
-        const SizedBox(width: 12),
         if (mode == ThinkMode.visits)
-          _numField('${keyPrefix}v', visits, (v) => setVisits(v.toInt()))
+          _numField('${keyPrefix}v', visits, (v) => setVisits(v.toInt()), width: 190, suffix: 'lượt / nước')
         else
-          _numField('${keyPrefix}ms', ms / 1000, (v) => setMs((v * 1000).round()), decimal: true),
-        const SizedBox(width: 8),
-        Text(mode == ThinkMode.visits ? 'lượt / nước' : 'giây / nước', style: const TextStyle(color: Colors.white54)),
+          _numField('${keyPrefix}ms', ms / 1000, (v) => setMs((v * 1000).round()), decimal: true, width: 190,
+              suffix: 'giây / nước'),
       ]),
     );
   }
@@ -435,7 +495,7 @@ class _DesktopHomeState extends State<DesktopHome> {
                   DropdownMenuItem(
                     value: m.gen,
                     child: Text('gen${m.gen}${m == _nets.first ? '  (mới nhất)' : ''}'
-                        '${m.fusedOnnx == null ? '  · khung (chậm hơn ~30% trên GPU)' : ''}'),
+                        '${!_inApp && m.fusedOnnx == null ? '  · khung (chậm hơn ~30% trên GPU)' : ''}'),
                   ),
               ],
               onChanged: (g) {
@@ -451,9 +511,8 @@ class _DesktopHomeState extends State<DesktopHome> {
       _row(
         'Chạy mạng bằng',
         SegmentedButton<String>(
-          segments: const [
-            ButtonSegment(value: 'dml', label: Text('GPU (DirectML)')),
-            ButtonSegment(value: 'cpu', label: Text('CPU')),
+          segments: [
+            for (final p in DesktopSettings.providers) ButtonSegment(value: p, label: Text(DesktopSettings.providerName(p))),
           ],
           selected: {_s.provider},
           onSelectionChanged: (x) {
@@ -461,7 +520,10 @@ class _DesktopHomeState extends State<DesktopHome> {
             _save();
           },
         ),
-        note: 'ONNX Runtime; DirectML chạy trên GPU của máy',
+        note: _inApp
+            ? 'GPU + CPU: GPU (TFLite FP16) và CPU (ONNX Runtime, 4 luồng) cùng lúc, mỗi bên một lô của hai luồng tìm: '
+                'nhanh nhất (Galaxy A36: ~117 lượt / giây, riêng GPU ~86, riêng CPU ~50)'
+            : 'ONNX Runtime; DirectML chạy trên GPU của máy',
       ),
       if (!_engineOk)
         Text('Không thấy engine: ${_engine ?? "(không tìm được thư mục kho mã)"}',
@@ -488,7 +550,9 @@ class _DesktopHomeState extends State<DesktopHome> {
     ..._choiceRows('sp', _s.spTemperature, (v) => _s.spTemperature = v, _s.spEloCutoff, (v) => _s.spEloCutoff = v,
         _s.spNoise, (x) => _s.spNoise = x),
     _row('Thế khởi đầu ngẫu nhiên', _switch(_s.spRandomStart, (x) => _s.spRandomStart = x),
-        note: 'như sinh dữ liệu và arena (sinh_the_khoi_dau.py); tắt = thế chuẩn'),
+        note: _inApp
+            ? 'bốc trong 20.000 thế do sinh_the_khoi_dau.py sinh sẵn (như sinh dữ liệu); tắt = thế chuẩn'
+            : 'như sinh dữ liệu và arena (sinh_the_khoi_dau.py); tắt = thế chuẩn'),
     const SizedBox(height: 6),
     FilledButton.icon(
       onPressed: _busy == null ? () => _startSelfPlay() : null,
@@ -552,8 +616,12 @@ class _DesktopHomeState extends State<DesktopHome> {
             subtitle: Text('${_isPlayLog(f) ? 'Chơi với máy' : 'Tự đấu'} · ${when(f)}'),
             onTap: () => _openLog(f),
           ),
-      const Text('Ván trong dữ liệu huấn luyện: xem_lai.bat <thư mục / gói>.',
-          style: TextStyle(color: Colors.white38, fontSize: 12)),
+      if (!_inApp)
+        const Text('Ván trong dữ liệu huấn luyện: xem_lai.bat <thư mục / gói>.',
+            style: TextStyle(color: Colors.white38, fontSize: 12))
+      else
+        Text('Nhật ký ván: ${_repo?.logDir} và ${_repo?.playLogDir}',
+            style: const TextStyle(color: Colors.white38, fontSize: 12)),
     ]);
   }
 }
