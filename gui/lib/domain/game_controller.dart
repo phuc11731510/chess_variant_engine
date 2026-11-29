@@ -141,8 +141,19 @@ class GameController extends ChangeNotifier {
       _promoCands.isEmpty ? null : _promoCands.first.to.flat;
 
   /// Các ký tự quân được phép phong (theo thứ tự hiển thị).
-  List<String> get promoOptions =>
-      _orderPromos(_promoCands.map((m) => m.promo ?? '').toList());
+  List<String> get promoOptions {
+    final stay = _stayLetter;
+    return [..._orderPromos(_promoCands.map((m) => m.promo ?? '').toList()), if (stay != null) stay];
+  }
+
+  /// Tầng phong cấp TUỲ CHỌN (hàng 8, Đen hàng 3): ngoài các nước phong còn nước đứng lại không phong (UCI không có chữ
+  /// quân, vd `e7e8`). Bảng chọn thêm chính quân đang đi (Tốt `p` / Sergeant `s`); chọn nó = đi mà không phong. null nếu
+  /// không có nước đó (hàng 9 / Đen hàng 2: bắt buộc phong).
+  String? get _stayLetter {
+    if (!_promoCands.any((m) => m.promo == null)) return null;
+    final from = _promoCands.first.from;
+    return board.at(from.rank, from.file)?.type;
+  }
 
   Future<void> init() async {
     try {
@@ -246,7 +257,7 @@ class GameController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Người chọn quân phong cấp (letter rỗng = huỷ phong cấp).
+  /// Người chọn quân phong cấp (letter rỗng = huỷ; chữ của chính quân đang đi = không phong, xem [_stayLetter]).
   void choosePromotion(String letter) {
     if (_promoCands.isEmpty) return;
     if (letter.isEmpty) {
@@ -254,7 +265,8 @@ class GameController extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    final match = _promoCands.where((m) => m.promo == letter).toList();
+    final stay = letter == _stayLetter;
+    final match = _promoCands.where((m) => stay ? m.promo == null : m.promo == letter).toList();
     _promoCands = [];
     notifyListeners();
     if (match.isNotEmpty) _playHuman(match.first.uci);
