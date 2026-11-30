@@ -270,7 +270,12 @@ lt_lay_mang() {
 lt_bat_run() {
   local g=$1 secs par duoi o04l f out pid run cu=$LT_RUN
   secs=$(td_giay_t4)
-  if [ -z "$secs" ]; then td_in "không đọc được hạn mức -- thử lại sau 1 phút"; td_ngu 60 || return 4; return 1; fi
+  if [ -z "$secs" ]; then
+    # Hết hạn mức thì Colab thu hồi máy NGAY, có khi trước lúc cửa sổ kịp đọc hạn mức (30/11 20:38: hai cửa sổ kẹt ở đây mãi vì
+    # `colab status` không còn phiên nào). Máy đã mất thì báo mất (return 3 -> td_mat_may -> xin máy khác), không thử lại.
+    td_con_may || return 3
+    td_in "không đọc được hạn mức -- thử lại sau 1 phút"; td_ngu 60 || return 4; return 1
+  fi
   o04l=$(ls "$D"/04l_*.py 2>/dev/null | head -1)
   [ -n "$o04l" ] || { td_in "${M_DO}[!] thiếu ô 04l trên điện thoại (bash ~/lay_ve.sh)${M_HET}"; TD_LOI=1; return 1; }
   par=$(song_song_o04 "$o04l"); duoi=$(duoi_giay "$par")
@@ -287,7 +292,7 @@ lt_bat_run() {
   td_in "04l trên $(ten_tk "$TK"): mạng gen$g, mã $run, chạy tối đa $((secs / 60)) phút (đã trừ $(chua_phut) phút gom + $(( (duoi + 59) / 60 )) phút đuôi ván)"
   out=$(khoi_dong_ssh "04_$run" "$f") || { td_con_may || return 3; return 1; }
   pid=$(sed -n 's/^FZ_PID=//p' <<<"$out")
-  [ -n "$pid" ] || { echo "$out" | tail -3; return 1; }
+  [ -n "$pid" ] || { echo "$out" | tail -3; td_con_may || return 3; return 1; }
   LT_O="04_$run"; LT_RUN=$run; LT_PID=$pid; LT_NET=$g; LT_VAN=0; LT_DA_GOI=0
   td_ghi lt=1 gen="$g" buoc=sinh van=0 da_goi=0 par="$par" run="$run"
   # Tien trinh cu (mang cu) chi choi not van do roi thoat: van cua no duoc gom o lan gui goi ke tiep.
@@ -712,7 +717,7 @@ lt_hl_den_luot_khoa() {
 # ---------------- Sinh du lieu tren may cua cua so nay ----------------
 # Tra: 0 = quay lai vong chinh (may con hay da tra), 10 = can arena cho mang moi.
 lt_sinh() {
-  local rc them="" g
+  local rc them="" g loi_lien=0
   while :; do
     lt_nap_lai
     [ $TD_THOAT = 1 ] && return 0
@@ -722,8 +727,12 @@ lt_sinh() {
       if td_ar_viec "$g"; then return 10; fi
       lt_bat_run "$g"; rc=$?
       case $rc in
-        0) them="" ;;
-        1) [ $TD_LOI = 1 ] && return 0; td_ngu 20 || return 0; continue ;;
+        0) them=""; loi_lien=0 ;;
+        1) [ $TD_LOI = 1 ] && return 0
+           # Lưới an toàn: lỗi tạm lặp lại mà máy đã mất thì báo mất, không thử lại mãi (mọi đường lỗi của lt_bat_run, kể cả đường chưa lường tới).
+           loi_lien=$((loi_lien + 1))
+           if [ $loi_lien -ge 3 ] && ! td_con_may; then td_mat_may; LT_O=; LT_RUN=; LT_PID=; LT_NET=; return 0; fi
+           td_ngu 20 || return 0; continue ;;
         2) return 0 ;;
         3) td_mat_may; LT_O=; LT_RUN=; LT_PID=; LT_NET=; return 0 ;;
         *) return 0 ;;
