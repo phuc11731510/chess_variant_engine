@@ -93,6 +93,9 @@ class LaunchConfig {
   /// Tự đấu: thư mục ghi nhật ký ván (null = `tu_dau_log` trong thư mục hiện hành).
   final String? logDir;
 
+  /// Chơi tiếp một ván dở: tệp nhật ký (choi_*.txt) của ván đó; các nước đi tiếp ghi nối vào tệp này thay vì mở tệp mới.
+  final String? resumeLogPath;
+
   /// Tuỳ chọn UCI gửi SAU CÙNG (sau mặc định của chế độ và cỡ lô DirectML), ghi đè chúng: tham số nâng cao của màn hình
   /// chính (SearchParams trong desktop_settings.dart).
   final List<(String, String)> extraUciOptions;
@@ -123,6 +126,7 @@ class LaunchConfig {
     this.eloCutoff = trainingEloCutoff,
     this.rootNoise,
     this.logDir,
+    this.resumeLogPath,
     this.extraUciOptions = const [],
     this.maxPlies = selfPlayMaxPlies,
   });

@@ -117,6 +117,12 @@ class BoardScreen extends StatefulWidget {
   final bool desktopBar;
   final String? title;
   final VoidCallback? onNewGame;
+
+  /// Chơi tiếp một ván dở: các nước đã đi (từ thế xuất phát của [config]); bộ điều khiển nạp lại rồi ván đi tiếp.
+  final List<String>? resumeMoves;
+
+  /// Xem lại một ván chơi với máy chưa kết thúc: nút "Chơi tiếp" gọi hàm này (null = không có nút).
+  final VoidCallback? onResume;
   const BoardScreen({
     super.key,
     required this.config,
@@ -127,6 +133,8 @@ class BoardScreen extends StatefulWidget {
     this.desktopBar = false,
     this.title,
     this.onNewGame,
+    this.resumeMoves,
+    this.onResume,
   });
 
   @override
@@ -181,6 +189,8 @@ class _BoardScreenState extends State<BoardScreen> {
       selfPlay: widget.config.selfPlay,
       replay: _isReplay,
       maxPlies: widget.config.selfPlay ? widget.config.maxPlies : 0,
+      // Thế khởi đầu ngẫu nhiên (hoặc chơi tiếp ván dở): bàn trống tới khi engine báo thế thật, không vẽ thế chuẩn cũ.
+      blankUntilLoaded: !_isReplay && widget.config.startFen != null,
     );
     _start();
   }
@@ -208,7 +218,7 @@ class _BoardScreenState extends State<BoardScreen> {
       await _openFile(path);
       return;
     }
-    await controller.init();
+    await controller.init(resumeMoves: widget.resumeMoves ?? const []);
     final demo = widget.config.demoMove;
     if (demo != null) await controller.playHumanUci(demo);
   }
@@ -567,6 +577,14 @@ class _BoardScreenState extends State<BoardScreen> {
               icon: Icon(c.autoPlaying ? Icons.pause : Icons.play_arrow),
               onPressed: c.toggleAutoPlay,
             ),
+          if (widget.onResume != null && _isReplay && c.end != null && !c.gameOver)
+            compact
+                ? IconButton(tooltip: 'Chơi tiếp ván này', icon: const Icon(Icons.play_circle_outline), onPressed: widget.onResume)
+                : TextButton.icon(
+                    onPressed: widget.onResume,
+                    icon: const Icon(Icons.play_circle_outline),
+                    label: const Text('Chơi tiếp'),
+                  ),
           if (widget.onNewGame != null)
             compact
                 ? IconButton(tooltip: 'Ván mới', icon: const Icon(Icons.restart_alt), onPressed: widget.onNewGame)

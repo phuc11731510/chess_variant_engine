@@ -17,6 +17,12 @@ abstract interface class GameLogSink {
   void noteResult(String text);
 }
 
+/// Engine có nhật ký ván chơi ([UciProcessEngine]) và nạp lại được một ván dở: trong lúc [restoring] bật, các nước áp vào
+/// (nước đã có trong nhật ký) không bị ghi lại thêm một lần nữa. GUI hỏi bằng `engine is MoveRestorer`.
+abstract interface class MoveRestorer {
+  set restoring(bool on);
+}
+
 /// Engine có thêm một bộ luật dự phòng (Android: `libfzcu.so` = luật trước 2026-11-24, phong cấp hàng 8 là
 /// Mã, Tượng, Alibaba, Pháo, Grasshopper). Ván của các đời cũ có nước mà luật mới cấm (phong Tượng / Pháo ở hàng 8),
 /// ván mới có nước mà luật cũ cấm (phong Centaur ở hàng 8); hai tập này không giao nhau nên mỗi ván phát lại được

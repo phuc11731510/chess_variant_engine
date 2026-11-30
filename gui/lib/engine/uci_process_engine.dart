@@ -12,7 +12,7 @@ import 'uci_transport.dart';
 /// Mọi output engine được đọc **bất đồng bộ** qua một Stream (không khựng UI).
 /// Mẫu request→response: gửi lệnh rồi `await` dòng phản hồi thoả điều kiện. Vì
 /// engine xử lý lệnh tuần tự trên một luồng đọc, ta gửi/đợi tuần tự là an toàn.
-class UciProcessEngine implements EngineService, SearchLogSource, GameLogSink {
+class UciProcessEngine implements EngineService, SearchLogSource, GameLogSink, MoveRestorer {
   final LaunchConfig config;
   final UciTransport _t;
   bool _started = false;
@@ -37,6 +37,11 @@ class UciProcessEngine implements EngineService, SearchLogSource, GameLogSink {
 
   /// Chơi với máy: nước engine vừa chọn ở [bestMove] (chưa áp); nước áp vào mà khác nó là nước của người.
   String? _engineMove;
+
+  /// Đang nạp lại các nước của ván dở: không ghi chúng vào nhật ký lần nữa ([MoveRestorer]).
+  bool _restoring = false;
+  @override
+  set restoring(bool on) => _restoring = on;
   bool get _playing => !config.selfPlay && config.replayPath == null && config.replayDir == null;
 
   UciProcessEngine(this.config, {this.verbose = false, UciTransport? transport})
@@ -85,13 +90,13 @@ class UciProcessEngine implements EngineService, SearchLogSource, GameLogSink {
       // Nhật ký ván chơi (choi_log/choi_*.txt): mỗi nước, lần tìm của máy (8 nước nhiều lượt tìm nhất, chỉ để ghi).
       _send('setoption name MultiPV value 8');
       _send('setoption name RootStats value true');
-      _log = SelfPlayLog(
-        '# chơi với máy ${DateTime.now().toIso8601String()} · bạn cầm ${config.humanPlaysWhite ? "Trắng" : "Đen"} · '
-        'model ${config.modelPath} · provider ${config.provider} · ${config.thinkSummary} · options '
-        '${[...config.playUciOptions, ...config.extraUciOptions].map((o) => "${o.$1}=${o.$2}").join(" ")}',
-        dir: config.logDir ?? 'choi_log',
-        prefix: 'choi',
-      );
+      final head = '# chơi với máy ${DateTime.now().toIso8601String()} · bạn cầm ${config.humanPlaysWhite ? "Trắng" : "Đen"} · '
+          'model ${config.modelPath} · provider ${config.provider} · ${config.thinkSummary} · options '
+          '${[...config.playUciOptions, ...config.extraUciOptions].map((o) => "${o.$1}=${o.$2}").join(" ")}';
+      final resume = config.resumeLogPath;
+      _log = resume != null
+          ? SelfPlayLog.resume(resume, head.replaceFirst('# chơi với máy', '# chơi tiếp'))
+          : SelfPlayLog(head, dir: config.logDir ?? 'choi_log', prefix: 'choi');
     }
     // Thiết bị chạy mạng: lô của DirectML, GPU + CPU của điện thoại (LaunchConfig.deviceUciOptions).
     if (config.replayPath == null && config.replayDir == null) {
@@ -130,7 +135,7 @@ class UciProcessEngine implements EngineService, SearchLogSource, GameLogSink {
   @override
   Future<void> applyMove(String uci) async {
     _ensureStarted();
-    if (_playing && uci != _engineMove) {
+    if (_playing && !_restoring && uci != _engineMove) {
       _log?.humanEntry(ply: _moves.length, positionCmd: _positionCmd(), move: uci);
     }
     _engineMove = null;

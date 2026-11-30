@@ -38,6 +38,8 @@ Mở app **không kèm chế độ** ở dòng lệnh (hoặc `--tu-dau`) là v�
   dòng `tên = giá trị`, gửi sau cùng). Mặc định như lúc sinh dữ liệu; nút "Về như sinh dữ liệu". Chơi với máy có thêm nhiệt độ,
   ngưỡng Elo (chỉ có tác dụng khi nhiệt độ > 0) và nhiễu như Xem tự đấu.
 - **Lưu ván chơi:** mỗi ván chơi với máy ghi vào `choi_log\choi_<ngày giờ>.txt` NGAY SAU MỖI NƯỚC (đóng app giữa chừng vẫn còn đủ các nước): nước của bạn, nước của máy kèm lần tìm của nó (8 nước nhiều lượt nhất, Q, prior), hết ván thêm dòng `# kết quả: ...`.
+- **Chơi tiếp ván dở:** thoát giữa ván lúc nào cũng được. Ở "Xem lại ván", ván chơi chưa có dòng `# kết quả:` ghi "chưa xong (chơi tiếp được)"; mở ván đó thì thanh công cụ có nút "Chơi tiếp". Bấm vào thì ván nạp lại đủ các nước đã đi (cùng thế xuất phát, cùng bên bạn cầm), tới lượt ai thì người đó đi, và các nước sau ghi NỐI vào chính tệp nhật ký đó (thêm một dòng `# chơi tiếp ...`), không mở tệp mới. Mạng và cách máy nghĩ lấy theo cài đặt hiện tại.
+- **Thế khởi đầu ngẫu nhiên:** trong lúc engine nạp mạng (vài giây, lâu nhất trên điện thoại) bàn để TRỐNG, không vẽ thế chuẩn cũ; thế thật hiện ra khi engine báo.
 - **Xem lại ván:** 12 nhật ký gần nhất, cả ván tự đấu (`tu_dau_log`) lẫn ván chơi (`choi_log`, ván cầm Đen mở với bàn lật). Ván trong dữ liệu huấn luyện vẫn mở bằng `xem_lai.bat`.
 
 Cài đặt được nhớ ở `%LOCALAPPDATA%\FairyZero\cai_dat.json` (mở app là ghi đủ mọi tham số, kể cả phần nâng cao `spNangCao` / `plNangCao`; chỉnh tay khi app TẮT, khoá sai kiểu thì dùng mặc định). Engine: `custom_engine\build-dml\custom_engine.exe` (tự tìm từ chỗ đặt
