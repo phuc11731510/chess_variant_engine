@@ -300,6 +300,53 @@ class _DesktopHomeState extends State<DesktopHome> {
     return fs.take(12).toList();
   }
 
+  /// Mọi nhật ký của một loại: ván chơi với máy ([play], choi_*.txt) hoặc ván tự đấu (tu_dau_*.txt).
+  List<File> _logFiles(bool play) {
+    final r = _repo;
+    if (r == null) return const [];
+    final d = Directory(play ? r.playLogDir : r.logDir);
+    if (!d.existsSync()) return const [];
+    final prefix = play ? 'choi_' : 'tu_dau_';
+    return d.listSync().whereType<File>().where((f) {
+      final n = tenTep(f.path);
+      return n.startsWith(prefix) && n.endsWith('.txt');
+    }).toList();
+  }
+
+  /// Xoá các nhật ký [fs] sau khi hỏi lại ([what] = mô tả trong câu hỏi). Chỉ xoá đúng các tệp đó, không đụng gì khác.
+  Future<void> _deleteLogs(List<File> fs, String what) async {
+    if (fs.isEmpty) return;
+    final chuaXong = fs.where(_isUnfinished).length;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Xoá lịch sử?'),
+        content: Text(
+          chuaXong > 0
+              ? 'Xoá $what? Không hoàn tác được.\n\nTrong đó có $chuaXong ván chơi chưa xong: xoá rồi thì không chơi tiếp được nữa.'
+              : 'Xoá $what? Không hoàn tác được.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Huỷ')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Xoá')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    var loi = 0;
+    for (final f in fs) {
+      try {
+        f.deleteSync();
+      } catch (_) {
+        loi++;
+      }
+    }
+    setState(() {
+      _unfinished.clear();
+      _warn = loi > 0 ? 'Không xoá được $loi tệp (đang mở bằng chương trình khác?).' : null;
+    });
+  }
+
   // ---------------- giao diện ----------------
 
   @override
@@ -675,8 +722,26 @@ class _DesktopHomeState extends State<DesktopHome> {
             leading: Icon(_isPlayLog(f) ? Icons.sports_esports_outlined : Icons.smart_toy_outlined, size: 20),
             title: Text(tenTep(f.path)),
             subtitle: Text('${_isPlayLog(f) ? 'Chơi với máy' : 'Tự đấu'} · ${when(f)}${_isUnfinished(f) ? ' · chưa xong (chơi tiếp được)' : ''}'),
+            trailing: IconButton(
+              tooltip: 'Xoá ván này',
+              icon: const Icon(Icons.delete_outline, size: 20),
+              onPressed: () => _deleteLogs([f], 'ván ${tenTep(f.path)}'),
+            ),
             onTap: () => _openLog(f),
           ),
+      if (logs.isNotEmpty)
+        Wrap(spacing: 8, children: [
+          for (final play in [true, false])
+            if (_logFiles(play).isNotEmpty)
+              TextButton.icon(
+                icon: const Icon(Icons.delete_sweep_outlined, size: 18),
+                label: Text('Xoá hết ván ${play ? 'chơi với máy' : 'tự đấu'} (${_logFiles(play).length})'),
+                onPressed: () {
+                  final fs = _logFiles(play);
+                  _deleteLogs(fs, 'toàn bộ ${fs.length} ván ${play ? 'chơi với máy' : 'tự đấu'}');
+                },
+              ),
+        ]),
       if (!_inApp)
         const Text('Ván trong dữ liệu huấn luyện: xem_lai.bat <thư mục / gói>.',
             style: TextStyle(color: Colors.white38, fontSize: 12))
