@@ -758,6 +758,32 @@ td_gom_tai() {
 # ---------------- Giai doan 0: arena ----------------
 td_ar_van() { local n; n=$(cat "$TD_AR_VAN_F" 2>/dev/null); so_nguyen "$n" && echo $((10#$n)) || echo 100; }
 td_ar_day() { cat "$TD_AR_DAY_F" 2>/dev/null; }
+
+# --- Dua mang cu ra khoi Release (chu du an 2026-11-30) ---
+# Release NN_Model chua toi da 1000 tep (.pt moi doi) nen truoc day vong lap DUNG o doi TD_GEN_CUOI. Khi tep $TD_DON_REL_F co noi dung `bat`:
+# sau moi lan huan luyen xong doi n, go khoi Release moi gen*.pt TRU doi n, doi truoc, va moi doi trong day doi arena (td_ar_day); khi do bo
+# gioi han TD_GEN_CUOI (con kiem so tep thuc te cua Release). Mac dinh TAT: chi bat sau khi chu do danh sach tep se go.
+TD_DON_REL_F=$TD/.don_release
+td_don_release_bat() { [ "$(cat "$TD_DON_REL_F" 2>/dev/null)" = bat ]; }
+td_gen_cuoi() { if td_don_release_bat; then echo 99999; else echo "$TD_GEN_CUOI"; fi; }
+# $1 = doi moi vua len Release, $2 = doi truoc. Loi (mang, gh) -> bo qua, lan sau don tiep; KHONG BAO GIO lam hong vong lap.
+td_don_release() {
+  local n=$1 g=$2 repo tag id f=$TD/.rel_$$ out ten aid xoa=0 loi=0 l
+  td_don_release_bat || return 0
+  read -r repo tag <<<"$(td_rel_nn)"
+  [ -n "$tag" ] || return 0
+  command -v gh >/dev/null && gh auth status >/dev/null 2>&1 || return 0
+  id=$(gh api "repos/$repo/releases/tags/$tag" --jq .id 2>/dev/null) && [[ "$id" =~ ^[0-9]+$ ]] || return 0
+  gh api --paginate "repos/$repo/releases/$id/assets?per_page=100" --jq '.[] | [.name, .id] | @tsv' > "$f" 2>/dev/null && [ -s "$f" ] || { rm -f "$f"; return 0; }
+  out=$(python ~/fz_tu_dong.py release_xoa "$f" "$n" "$g" "$(td_ar_day)" 2>&1) || { td_in "[!] chọn mạng cũ trên Release lỗi: $(tail -1 <<<"$out")"; rm -f "$f"; return 0; }
+  rm -f "$f"
+  while read -r l ten aid; do
+    [ "$l" = XOA ] || continue
+    if gh api -X DELETE "repos/$repo/releases/assets/$aid" >/dev/null 2>&1; then xoa=$((xoa + 1)); else loi=$((loi + 1)); fi
+  done <<<"$out"
+  [ $((xoa + loi)) -gt 0 ] && td_in "dọn Release $tag: gỡ $xoa mạng cũ (giữ đời $n, đời trước và đời trong dãy arena)$([ $loi -gt 0 ] && echo ", $loi tệp lỗi -- lần sau gỡ tiếp")"
+  return 0
+}
 td_ar_tep() { echo "$TD_AR_DIR/gen$1_vs_gen$2.txt"; }
 # Doi thu cua doi $1: so dung ngay truoc $1 trong day. Rong = doi $1 khong co arena.
 td_ar_doi_thu() {
@@ -1120,8 +1146,8 @@ td_len_github() {
   local n=$1 repo tag tsv so them x
   read -r repo tag <<<"$(td_rel_nn)"
   if [ -z "$tag" ]; then td_in "${M_DO}[!] không đọc được REL_NN trong 00_cau_hinh.py${M_HET}"; TD_LOI=1; return 1; fi
-  if [ "$n" -gt "$TD_GEN_CUOI" ]; then
-    td_in "${M_DO}[!] đời $n vượt giới hạn $TD_GEN_CUOI${M_HET}: Release chứa tối đa $TD_REL_TOI_DA tệp -- không tải lên"
+  if [ "$n" -gt "$(td_gen_cuoi)" ]; then
+    td_in "${M_DO}[!] đời $n vượt giới hạn $(td_gen_cuoi)${M_HET}: Release chứa tối đa $TD_REL_TOI_DA tệp -- không tải lên"
     TD_LOI=1; return 1
   fi
   while :; do
@@ -1242,8 +1268,8 @@ td_bat_dau() {
   echo "${M_DAM}== Vòng lặp tự động ==${M_HET}"
   g=$(td_gen)
   [[ "$g" =~ ^[0-9]+$ ]] || { echo "[!] Không đọc được GEN_CURRENT trong 00_cau_hinh.py"; return 1; }
-  if [ "$g" -ge "$TD_GEN_CUOI" ]; then
-    echo "${M_DO}[!] Đời hiện tại $g >= $TD_GEN_CUOI.${M_HET} Release NN_Model chứa tối đa $TD_REL_TOI_DA tệp (.pt mỗi đời):"
+  if [ "$g" -ge "$(td_gen_cuoi)" ]; then
+    echo "${M_DO}[!] Đời hiện tại $g >= $(td_gen_cuoi).${M_HET} Release NN_Model chứa tối đa $TD_REL_TOI_DA tệp (.pt mỗi đời):"
     echo "    đời $g đã huấn luyện xong cuối cùng, vòng lặp không chạy tiếp (cần Release mới)."
     return 1
   fi
@@ -1358,8 +1384,8 @@ td_vong_chinh() {
     g=$(td_gen)
     # Release GitHub chua toi da 1000 tep (.pt moi doi): ra doi TD_GEN_CUOI thi dung ca vong lap
     # (dung mem nhu `fz dung`: tra may, thoat moi cua so) -- khong sinh du lieu / huan luyen them.
-    if [ "${g:-0}" -ge "$TD_GEN_CUOI" ] && [ ! -f "$TD_DUNG" ]; then
-      td_in "${M_VANG}đã tới đời $g (giới hạn $TD_GEN_CUOI)${M_HET}: Release GitHub chứa tối đa $TD_REL_TOI_DA tệp -> dừng vòng lặp"
+    if [ "${g:-0}" -ge "$(td_gen_cuoi)" ] && [ ! -f "$TD_DUNG" ]; then
+      td_in "${M_VANG}đã tới đời $g (giới hạn $(td_gen_cuoi))${M_HET}: Release GitHub chứa tối đa $TD_REL_TOI_DA tệp -> dừng vòng lặp"
       : > "$TD_DUNG"
     fi
     if td_dung_ca && [ "$TD_VAI" != huan_luyen ]; then

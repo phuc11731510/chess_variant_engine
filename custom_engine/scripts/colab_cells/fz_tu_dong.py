@@ -56,8 +56,16 @@ VONG LAP LIEN TUC (fz_lien_tuc.sh, menu fz -> w): du lieu di theo GOI nho thay v
       Mot lan khi chuyen tu vong lap cu (theo doi) sang vong lap lien tuc: moi thu muc games_gen<k>/ (k tu G-<so doi>+1 den G) thanh MOT goi
       (mang k) de lam cua so huan luyen ban dau; thu muc k nao da nhap roi (tep goi/.da_nhap_<k>) thi bo qua.
       In "FZ_NHAP_XONG <so goi> <so thu tu lon nhat>".
-  python ~/fz_tu_dong.py don_goi <thu muc FairyZero> <so the> [<he so>]
-      Xoa goi cu: giu cac goi moi nhat cho toi khi du <so the> * <he so> (mac dinh 1,5) the; xoa cac goi con lai va tep .seq_ cu.
+  python ~/fz_tu_dong.py release_xoa <tep tsv: ten<TAB>id moi tep cua Release> <doi moi n> <doi truoc g> "<day doi arena>"
+      Chon mang cu can go khoi Release NN_Model (chu du an 2026-11-30: Release chi chua toi da 1000 tep nen vong lap dung o doi 990; go mang
+      cu thi chay tiep duoc). GIU: gen<n>.pt, gen<n-1>.pt, gen<g>.pt va moi doi trong day doi arena (doi arena sau nay con dung lam doi thu).
+      Chi xet tep co ten dung `gen<so>.pt` (binary va tep khac KHONG bao gio bi chon). Khong thay gen<n>.pt tren Release (tai len chua xong)
+      thi khong chon gi. In `XOA <ten> <id>` moi tep can go, roi `FZ_REL_XOA <so go> <so giu>`.
+  python ~/fz_tu_dong.py don_goi <thu muc FairyZero> <so the> [<he so> [<trong> [<toi da> [<goc the nho>]]]]
+      Giu <toi da> (mac dinh 100.000.000) the MOI NHAT de chung cat mang sau nay (chu du an 2026-11-30); goi nam HOAN TOAN ngoai thi xoa.
+      <trong> (mac dinh 10.000.000, va it nhat <so the> * <he so>) the moi nhat o bo nho trong (cua so huan luyen doc o do); phan cu hon
+      chuyen sang the nho: <goc the nho>/FairyZero/goi (<goc> = ~/storage/external-1; khong gan / khong ghi duoc thi khong chuyen gi, goi van
+      o bo nho trong). Chuyen an toan (tep tam, kiem kich thuoc, doi ten, roi xoa ban goc). Xoa them tep .seq_ cu.
 """
 import hashlib
 import json
@@ -544,27 +552,177 @@ def nhap_cu(tai, g, so_doi):
     print(f"FZ_NHAP_XONG {so} {max([x[0] for x in ds_goi(tai)] + [0])}")
 
 
-def don_goi(tai, so_the, he_so=1.5):
-    gioi_han = float(so_the) * float(he_so)
-    cong, xoa, mb = 0, 0, 0.0
-    ds = sorted(ds_goi(tai), reverse=True)
-    for g in ds:
-        if cong >= gioi_han:
-            p = os.path.join(thu_muc_goi(tai), g[4])
-            byte = os.path.getsize(p)
-            print(f"XOA goi {g[4]} {byte / 1e6:.1f}")
-            os.remove(p)
-            xoa += 1
-            mb += byte / 1e6
-        cong += g[3]
+GOI_TRONG = 10_000_000       # the MOI nhat o bo nho trong (cua so huan luyen luon nam o day)
+GOI_TOI_DA = 100_000_000     # tong the giu lai (trong + the nho); goi nam hoan toan ngoai thi xoa
+
+
+def _ds_thu_muc(d):
+    """Nhu ds_goi nhung doc thang thu muc [d] ([] neu khong doc duoc)."""
+    out = []
+    try:
+        ten_tep = os.listdir(d)
+    except OSError:
+        return out
+    for t in ten_tep:
+        m = RE_GOI_LT.fullmatch(t)
+        if m:
+            out.append((int(m.group(1)), int(m.group(2)), int(m.group(3)), int(m.group(4)), t))
+    return sorted(out)
+
+
+def thu_muc_the_nho(goc):
+    """Thu muc goi cu tren the nho: <goc>/FairyZero/goi, <goc> = thu muc cua Termux tren the (~/storage/external-1). None neu
+    the khong gan / khong ghi duoc. KHONG tao <goc> (the bi rut thi duong dan treo; tao tiep se ghi nham cho)."""
+    if not goc:
+        return None
+    goc = os.path.expanduser(goc)
+    if not os.path.isdir(goc):
+        return None
+    d = os.path.join(goc, "FairyZero", "goi")
+    try:
+        os.makedirs(d, exist_ok=True)
+        t = os.path.join(d, f".thu_{os.getpid()}")
+        with open(t, "w") as f:
+            f.write("x")
+        os.remove(t)
+    except OSError:
+        return None
+    return d
+
+
+def _chuyen_goi(nguon, dich_thu_muc, ten):
+    """Chep goi sang [dich_thu_muc] an toan (tep tam `.dang_<ten>`, kiem kich thuoc, doi ten) roi xoa ban goc. Mat dien giua chung
+    thi chi con thua mot ban (don_goi lan sau don). Tra so byte; ném OSError neu loi (ban goc con nguyen)."""
+    dich = os.path.join(dich_thu_muc, ten)
+    tam = os.path.join(dich_thu_muc, ".dang_" + ten)
+    n = os.path.getsize(nguon)
+    with open(nguon, "rb") as a, open(tam, "wb") as b:
+        while chunk := a.read(1 << 20):
+            b.write(chunk)
+        b.flush()
+        os.fsync(b.fileno())
+    if os.path.getsize(tam) != n:
+        os.remove(tam)
+        raise OSError(f"chep {ten} sai kich thuoc")
+    os.replace(tam, dich)
+    os.remove(nguon)
+    return n
+
+
+def don_goi(tai, so_the, he_so=1.5, trong=GOI_TRONG, toi_da=GOI_TOI_DA, the_nho=None):
+    """Giu toi da [toi_da] the MOI NHAT (chu du an 2026-11-30: de chung cat mang sau nay), xoa goi nam HOAN TOAN ngoai. Trong do [trong]
+    the moi nhat o bo nho trong (thu muc goi/ cua [tai]: cua so huan luyen doc o day; it nhat so_the x he_so), phan cu hon chuyen sang
+    the nho [the_nho] (xem thu_muc_the_nho). The khong gan / loi ghi thi KHONG chuyen va KHONG xoa gi them (goi van o bo nho trong,
+    tru goi vuot [toi_da]). In FZ_DON_GOI_CHUYEN <goi> <MB> (neu co chuyen), FZ_DON_GOI_TON <goi trong> <MB> <goi the nho> <MB> <the>,
+    cuoi cung FZ_DON_GOI_XONG <goi xoa> <MB>."""
+    toi_da = max(int(toi_da), 1)
+    trong = max(int(trong), int(float(so_the) * float(he_so)))
+    toi_da = max(toi_da, trong)
     d = thu_muc_goi(tai)
-    if ds:
-        cao = ds[0][0]
-        for t in os.listdir(d):
-            m = RE_SEQ.fullmatch(t)
-            if m and int(m.group(1)) < cao - 200:
-                os.remove(os.path.join(d, t))
+    sd = thu_muc_the_nho(the_nho)
+    o_trong = {g[4]: g for g in _ds_thu_muc(d)}
+    o_nho = {g[4]: g for g in _ds_thu_muc(sd)} if sd else {}
+    if sd:                                        # don tep tam do lan chuyen bi ngat
+        for t in os.listdir(sd):
+            if t.startswith(".dang_"):
+                try:
+                    os.remove(os.path.join(sd, t))
+                except OSError:
+                    pass
+    tat_ca = sorted({**o_nho, **o_trong}.values(), reverse=True)     # moi nhat truoc
+    cong, xoa, mb, chuyen, mb_chuyen, loi_nho = 0, 0, 0.0, 0, 0.0, False
+    for g in tat_ca:
+        ten = g[4]
+        p_trong, p_nho = os.path.join(d, ten), (os.path.join(sd, ten) if sd else None)
+        co_trong, co_nho = ten in o_trong, ten in o_nho
+        if cong >= toi_da:
+            vung = "xoa"
+        elif cong >= trong and sd and not loi_nho:
+            vung = "nho"
+        else:
+            vung = "trong"
+        cong += g[3]
+        try:
+            if vung == "xoa":
+                for co, p in ((co_trong, p_trong), (co_nho, p_nho)):
+                    if co:
+                        byte = os.path.getsize(p)
+                        print(f"XOA goi {ten} {byte / 1e6:.1f}")
+                        os.remove(p)
+                        xoa += 1
+                        mb += byte / 1e6
+            elif vung == "nho":
+                if co_trong and co_nho:           # lan chuyen truoc ngat sau khi doi ten: ban the nho day du thi bo ban trong
+                    if os.path.getsize(p_trong) == os.path.getsize(p_nho):
+                        os.remove(p_trong)
+                    else:
+                        os.remove(p_nho)
+                        co_nho = False
+                if co_trong and not co_nho:
+                    byte = _chuyen_goi(p_trong, sd, ten)
+                    chuyen += 1
+                    mb_chuyen += byte / 1e6
+            else:                                 # vung trong: goi phai o bo nho trong
+                if co_nho and co_trong:
+                    if os.path.getsize(p_trong) == os.path.getsize(p_nho):
+                        os.remove(p_nho)
+                elif co_nho and not co_trong:     # cua so lon len: keo goi tu the nho ve
+                    _chuyen_goi(p_nho, d, ten)
+        except OSError as e:
+            print(f"FZ_DON_GOI_LOI {ten} {e}")
+            if vung != "xoa":
+                loi_nho = True                    # the nho hong / bi rut giua chung: ngung chuyen them
+    d_cao = max([g[0] for g in tat_ca] + [0])
+    for t in os.listdir(d):
+        m = RE_SEQ.fullmatch(t)
+        if m and int(m.group(1)) < d_cao - 200:
+            os.remove(os.path.join(d, t))
+    ton_trong = [g for g in _ds_thu_muc(d)]
+    ton_nho = _ds_thu_muc(sd) if sd else []
+
+    def _mb(ds, th):
+        return sum(os.path.getsize(os.path.join(th, g[4])) for g in ds if os.path.exists(os.path.join(th, g[4]))) / 1e6
+
+    print(f"FZ_DON_GOI_TON {len(ton_trong)} {_mb(ton_trong, d):.0f} {len(ton_nho)} {_mb(ton_nho, sd) if sd else 0:.0f} "
+          f"{sum(g[3] for g in ton_trong + ton_nho)} {'nho_ok' if sd else 'khong_the_nho'}")
+    try:
+        du = shutil.disk_usage(d).free
+        if du < 3e9:
+            print(f"FZ_DON_GOI_CANH_BAO bo nho trong con {du / 1e9:.1f} GB")
+    except OSError:
+        pass
+    if chuyen:
+        print(f"FZ_DON_GOI_CHUYEN {chuyen} {mb_chuyen:.1f}")
     print(f"FZ_DON_GOI_XONG {xoa} {mb:.1f}")
+
+
+RE_GEN_PT = re.compile(r"gen(\d+)\.pt")
+
+
+def release_xoa(tsv, n, g, day_arena=""):
+    n, g = int(n), int(g)
+    giu = {n, n - 1, g} | {int(x) for x in re.findall(r"\d+", str(day_arena))}
+    tep = []
+    with open(tsv, encoding="utf-8") as f:
+        for dong in f:
+            cot = dong.rstrip("\r\n").split(chr(9))
+            if len(cot) >= 2 and cot[0]:
+                tep.append((cot[0], cot[1]))
+    if f"gen{n}.pt" not in {t for t, _ in tep}:
+        print(f"FZ_REL_BO_QUA khong thay gen{n}.pt tren Release")
+        print("FZ_REL_XOA 0 0")
+        return
+    xoa = so_giu = 0
+    for ten, id_ in sorted(tep, key=lambda x: x[0]):
+        m = RE_GEN_PT.fullmatch(ten)
+        if not m:
+            continue                      # binary, ONNX Runtime, tep khac: khong dung toi
+        if int(m.group(1)) in giu:
+            so_giu += 1
+            continue
+        print(f"XOA {ten} {id_}")
+        xoa += 1
+    print(f"FZ_REL_XOA {xoa} {so_giu}")
 
 
 if __name__ == "__main__":
@@ -585,7 +743,9 @@ if __name__ == "__main__":
         cua_so_luot(*a[1:10], chi_dem=a[10:] == ["--dem"])
     elif len(a) == 4 and a[0] == "nhap_cu":
         nhap_cu(a[1], a[2], a[3])
-    elif len(a) in (3, 4) and a[0] == "don_goi":
+    elif len(a) in (4, 5) and a[0] == "release_xoa":
+        release_xoa(*a[1:])
+    elif 3 <= len(a) <= 7 and a[0] == "don_goi":
         don_goi(a[1], a[2], *a[3:])
     elif a and a[0] == "don_dep" and 4 <= len(a) <= 6:
         don_dep(a[1], a[2], a[3], next((x for x in a[4:] if x != "--thu"), None), "--thu" in a[4:])
