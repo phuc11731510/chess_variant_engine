@@ -92,7 +92,7 @@ def test_goi_nhan_tong_cua_so():
         out = chay(T.cua_so, tai, 99999)
         check(out[-1] == "FZ_CUA_SO 5 50 5000 54-57", f"cua_so lon hon tat ca: lay het: {out[-1]}")
         # don_goi 2000 the, he so 1: giu 800 + 1100 + 900 (cong 2800 >= 2000 sau goi thu 3) -> xoa 2 goi cu
-        out = chay(T.don_goi, tai, 2000, 1)
+        out = chay(T.don_goi, tai, 2000, 1, 0, 2000)       # trong = toi da = 2000 (khong the nho)
         check(out[-1].startswith("FZ_DON_GOI_XONG 2 "), f"don_goi xoa 2 goi cu: {out}")
         check(not os.path.exists(os.path.join(tai, "goi", ten[0])) and os.path.exists(os.path.join(tai, "goi", ten[2])), "goi cu mat, goi trong cua so con")
 
@@ -180,12 +180,102 @@ def test_nhap_cu():
         check(out2[-1].startswith("FZ_NHAP_XONG 0 "), f"nhap lai: khong nhap hai lan ({out2})")
 
 
+def _tao_goi_that(tai, cac, kb=1):
+    """Goi that (tep co noi dung kb KB) theo thu tu: cac = [(mang, van, the)] -> seq 1.. (de thu chuyen sang the nho)."""
+    d = os.path.join(tai, "goi")
+    os.makedirs(d, exist_ok=True)
+    for i, (mang, van, the) in enumerate(cac, 1):
+        with open(os.path.join(d, f"goi_{i:05d}_n{mang}_{van}_{the}.zip"), "wb") as f:
+            f.write(bytes([i % 251]) * (kb * 1024))
+
+
+def _ten(d):
+    return sorted(t for t in os.listdir(d) if t.startswith("goi_"))
+
+
+def test_don_goi_the_nho():
+    print("F. don_goi: giu toi da N the, M the moi nhat o bo nho trong, cu hon chuyen sang the nho")
+    with tempfile.TemporaryDirectory() as tai, tempfile.TemporaryDirectory() as the:
+        _tao_goi_that(tai, [(60, 10, 1000)] * 10)            # 10 goi x 1000 the, seq 1..10
+        out = chay(T.don_goi, tai, 1000, 1, 3000, 7000, the)  # trong 3000, toi da 7000
+        sd = os.path.join(the, "FairyZero", "goi")
+        # moi nhat truoc: 10, 9, 8 (cong 3000 -> trong); 7, 6, 5, 4 (cong 7000 -> the nho); 3, 2, 1 (>= 7000 -> xoa)
+        check(_ten(os.path.join(tai, "goi")) == [f"goi_{i:05d}_n60_10_1000.zip" for i in (8, 9, 10)], f"trong giu 3 goi moi nhat: {_ten(os.path.join(tai, 'goi'))}")
+        check(_ten(sd) == [f"goi_{i:05d}_n60_10_1000.zip" for i in (4, 5, 6, 7)], f"the nho giu goi 4-7: {_ten(sd)}")
+        check(out[-1] == "FZ_DON_GOI_XONG 3 0.0", f"xoa goi 1-3: {out[-1]}")
+        check(any(l.startswith("FZ_DON_GOI_CHUYEN 4 ") for l in out), f"chuyen 4 goi: {[l for l in out if 'CHUYEN' in l]}")
+        ton = [l for l in out if l.startswith("FZ_DON_GOI_TON")][0].split()
+        check(ton[1] == "3" and ton[3] == "4" and ton[5] == "7000" and ton[6] == "nho_ok", f"tong ket: {ton}")
+        # noi dung goi chuyen nguyen ven
+        p = os.path.join(sd, "goi_00005_n60_10_1000.zip")
+        check(open(p, "rb").read() == bytes([5]) * 1024, "goi tren the nho nguyen noi dung")
+        # chay lai: khong doi gi
+        out2 = chay(T.don_goi, tai, 1000, 1, 3000, 7000, the)
+        check(out2[-1] == "FZ_DON_GOI_XONG 0 0.0" and not any("CHUYEN" in l for l in out2), f"chay lai khong doi: {out2[-2:]}")
+        # goi moi toi (seq 11): goi 8 tu trong sang the nho; goi 4 (cong 7000) bi xoa
+        shutil.copy(os.path.join(tai, "goi", "goi_00010_n60_10_1000.zip"), os.path.join(tai, "goi", "goi_00011_n60_10_1000.zip"))
+        out3 = chay(T.don_goi, tai, 1000, 1, 3000, 7000, the)
+        check(_ten(os.path.join(tai, "goi")) == [f"goi_{i:05d}_n60_10_1000.zip" for i in (9, 10, 11)]
+              and _ten(sd) == [f"goi_{i:05d}_n60_10_1000.zip" for i in (5, 6, 7, 8)] and out3[-1].startswith("FZ_DON_GOI_XONG 1 "),
+              f"them goi moi: day chuyen xuong, goi cu nhat bi xoa ({_ten(os.path.join(tai, 'goi'))} / {_ten(sd)})")
+        # trong toi thieu = so_the x he_so: cua so 5000 the -> trong 5000 (5 goi), the nho 2 goi
+        out4 = chay(T.don_goi, tai, 5000, 1, 3000, 7000, the)
+        check(len(_ten(os.path.join(tai, "goi"))) == 5 and len(_ten(sd)) == 2, f"cua so lon hon trong: goi keo ve bo nho trong ({len(_ten(os.path.join(tai, 'goi')))}/{len(_ten(sd))})")
+        # mat dien giua chung: ban the nho day du con ban trong -> don ban trong
+        shutil.copy(os.path.join(sd, _ten(sd)[0]), os.path.join(tai, "goi", _ten(sd)[0]))
+        chay(T.don_goi, tai, 1000, 1, 3000, 7000, the)
+        check(not (set(_ten(os.path.join(tai, "goi"))) & set(_ten(sd))), "khong con goi nao nam o ca hai noi")
+        # tep tam do lan chuyen ngat
+        open(os.path.join(sd, ".dang_goi_00099_n1_1_1.zip"), "wb").write(b"do")
+        chay(T.don_goi, tai, 1000, 1, 3000, 7000, the)
+        check(not os.path.exists(os.path.join(sd, ".dang_goi_00099_n1_1_1.zip")), "tep tam do bi don")
+
+
+def test_don_goi_khong_the_nho():
+    print("G. don_goi: the nho khong gan -> khong chuyen, khong xoa goi trong pham vi toi da")
+    with tempfile.TemporaryDirectory() as tai:
+        _tao_goi_that(tai, [(60, 10, 1000)] * 10)
+        out = chay(T.don_goi, tai, 1000, 1, 3000, 7000, os.path.join(tai, "khong_co_the"))
+        check(len(_ten(os.path.join(tai, "goi"))) == 7 and out[-1].startswith("FZ_DON_GOI_XONG 3 "), f"giu 7 goi (toi da 7000), xoa 3: {out[-1]}")
+        check([l for l in out if l.startswith("FZ_DON_GOI_TON")][0].endswith("khong_the_nho") and not any("CHUYEN" in l for l in out), "bao khong co the nho")
+        check(not os.path.exists(os.path.join(tai, "khong_co_the")), "KHONG tao thu muc the nho khi the khong gan")
+        out = chay(T.don_goi, tai, 1000, 1, 3000, 7000, None)
+        check(out[-1] == "FZ_DON_GOI_XONG 0 0.0", "the_nho None: nhu khong co the")
+
+
+def test_release_xoa():
+    print("H. release_xoa: chon mang cu can go khoi Release (giu doi moi, doi truoc, day arena; khong dung toi tep khac)")
+    with tempfile.TemporaryDirectory() as d:
+        tsv = os.path.join(d, "r.tsv")
+        ten = [f"gen{i}.pt" for i in range(0, 12)] + ["custom_engine-android-arm64", "onnxruntime.zip", "gen7.pt.bak", "gen.pt"]
+        with open(tsv, "w") as f:
+            for i, t in enumerate(ten):
+                f.write(f"{t}\t{1000 + i}\tsha256:xx\n")
+        out = chay(T.release_xoa, tsv, 11, 10, "3 7")
+        xoa = [l.split()[1] for l in out if l.startswith("XOA ")]
+        check(sorted(xoa) == sorted(f"gen{i}.pt" for i in (0, 1, 2, 4, 5, 6, 8, 9)), f"xoa 0,1,2,4,5,6,8,9; giu 3,7 (arena) 10 (doi truoc) 11 (moi): {xoa}")
+        check(out[-1] == "FZ_REL_XOA 8 4", f"tong ket: {out[-1]}")
+        check(all(not x.startswith(("custom", "onnx")) and x != "gen7.pt.bak" and x != "gen.pt" for x in xoa), "khong dung toi binary / tep la")
+        check(out[0] == f"XOA gen0.pt 1000", f"in id tep de go: {out[0]}")
+        # doi moi chua len Release (tai len loi): khong go gi
+        out = chay(T.release_xoa, tsv, 12, 11, "")
+        check(out == ["FZ_REL_BO_QUA khong thay gen12.pt tren Release", "FZ_REL_XOA 0 0"], f"chua co gen12: {out}")
+        # doi moi nam trong day arena: van giu, khong trung lap giu
+        out = chay(T.release_xoa, tsv, 11, 10, "11")
+        check(out[-1] == "FZ_REL_XOA 10 2", f"day arena chi co doi moi: giu 10, 11: {out[-1]}")
+        out = chay(T.release_xoa, tsv, 11, 10, "")
+        check(out[-1] == "FZ_REL_XOA 10 2", f"khong co day arena: giu doi moi + doi truoc: {out[-1]}")
+
+
 def main():
+    test_release_xoa()
     test_dem_the()
     test_goi_nhan_tong_cua_so()
     test_cua_so_luot()
     test_dong_thoi()
     test_nhap_cu()
+    test_don_goi_the_nho()
+    test_don_goi_khong_the_nho()
     print("\n" + "=" * 60)
     print(f"RESULT: {PASS} passed, {FAIL} failed")
     print("=" * 60)

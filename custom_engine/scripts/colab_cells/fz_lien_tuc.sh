@@ -27,6 +27,9 @@ LT_YC_F=$TD/.lt_yeu_cau_goi
 LT_HL=$TD/lt_hl
 LT_NGHI_F=$TD/.lt_hl_nghi
 LT_PACK_VAN=${LT_PACK_VAN:-50}     # moi may gui goi sau moi chung nay van moi
+LT_GOI_TRONG=${LT_GOI_TRONG:-10000000}       # the MOI nhat giu o bo nho trong (cua so huan luyen doc o day)
+LT_GOI_TOI_DA=${LT_GOI_TOI_DA:-100000000}    # tong the giu lai de chung cat mang sau nay (phan cu hon chuyen sang the nho; vuot thi xoa goi cu nhat)
+LT_THE_NHO=${LT_THE_NHO:-$HOME/storage/external-1}   # thu muc cua Termux tren the nho (goi cu nam o $LT_THE_NHO/FairyZero/goi); khong gan the thi bo qua
 LT_THE_MAC_DINH=625447             # so the cua cua so huan luyen (chu du an chon 2026-11-24; tham so, chinh luc bat dau)
 LT_CHO_DUOI=${LT_CHO_DUOI:-1}      # 1 = huan luyen chi bat dau sau khi engine cua may huan luyen choi not van do (RAM: engine ~4,2 GB + huan luyen)
 LT_O=; LT_RUN=; LT_PID=; LT_NET=; LT_VAN=0; LT_DA_GOI=0; LT_SK=; LT_CRASH=0
@@ -542,7 +545,7 @@ lt_len_github_colab() {
   local n=$1 repo tag tsv so them out err=$TD/.loi_nets_$$ i rc cho sz sha ten tsz dg cmd
   read -r repo tag <<<"$(td_rel_nn)"
   [ -n "$tag" ] || { lt_nets_loi "không đọc được REL_NN"; return 1; }
-  [ "$n" -le "$TD_GEN_CUOI" ] || { td_in "${M_DO}[!] đời $n vượt giới hạn $TD_GEN_CUOI${M_HET}"; return 1; }
+  [ "$n" -le "$(td_gen_cuoi)" ] || { td_in "${M_DO}[!] đời $n vượt giới hạn $(td_gen_cuoi)${M_HET}"; return 1; }
   tsv=$(td_tep_release "$repo" "$tag") || { lt_nets_loi "không đọc được danh sách tệp Release $tag"; return 1; }
   so=$(grep -c . <<<"$tsv"); them=0; grep -q "^gen$n\.pt"$'\t' <<<"$tsv" || them=1
   [ $((so + them)) -le "$TD_REL_TOI_DA" ] || { td_in "${M_DO}[!] Release $tag có $so tệp, thêm $them tệp sẽ vượt giới hạn $TD_REL_TOI_DA${M_HET}"; return 1; }
@@ -677,8 +680,25 @@ lt_huan_luyen() {
   [ $mang_len = 1 ] || td_len_github "$n" || { lt_hl_tra; TD_VAI=; return 0; }      # mang_len = 1: may Colab da dua len Release roi
   td_len_doi "$g" "$n"
   [ "$(td_gen)" = "$n" ] && td_don_dep "$n"
-  python ~/fz_tu_dong.py don_goi "$TAI" "$LT_THE_HL" 1.5 | sed -n 's/^FZ_DON_GOI_XONG \([0-9]*\) \(.*\)/dọn gói cũ: xoá \1 gói (\2 MB)/p' | while IFS= read -r hl; do td_in "$hl"; done
+  lt_don_goi
+  td_don_release "$n" "$g"
   lt_hl_tra; TD_VAI=
+  return 0
+}
+# Giu toi da $LT_GOI_TOI_DA the moi nhat: $LT_GOI_TRONG the moi nhat o bo nho trong (it nhat 1,5 x cua so huan luyen), cu hon chuyen sang the nho,
+# goi nam hoan toan ngoai thi xoa (chu du an 2026-11-30). Chay trong luc giu khoa huan luyen. Loi -> bo qua (khong lam hong vong lap).
+lt_don_goi() {
+  local out l a b c d e f
+  out=$(python ~/fz_tu_dong.py don_goi "$TAI" "$LT_THE_HL" 1.5 "$LT_GOI_TRONG" "$LT_GOI_TOI_DA" "$LT_THE_NHO" 2>&1) || { td_in "[!] dọn gói lỗi: $(tail -1 <<<"$out")"; return 0; }
+  while read -r l a b c d e f; do
+    case "$l" in
+      FZ_DON_GOI_XONG) [ "$a" -gt 0 ] && td_in "dọn gói: xoá $a gói quá $((LT_GOI_TOI_DA / 1000000)) triệu thế ($b MB)" ;;
+      FZ_DON_GOI_CHUYEN) td_in "dọn gói: chuyển $a gói cũ sang thẻ nhớ ($b MB)" ;;
+      FZ_DON_GOI_TON) td_in "gói đang giữ: bộ nhớ trong $a gói ($b MB), thẻ nhớ $c gói ($d MB), tổng $e thế$([ "$f" = nho_ok ] || echo " ${M_VANG}(thẻ nhớ chưa gắn / không ghi được: gói cũ vẫn ở bộ nhớ trong)${M_HET}")" ;;
+      FZ_DON_GOI_CANH_BAO) td_in "${M_VANG}[!] ${a} ${b} ${c} ${d} ${e}${M_HET}" ;;
+      FZ_DON_GOI_LOI) td_in "${M_VANG}[!] chuyển gói $a lỗi: $b $c $d $e $f${M_HET}" ;;
+    esac
+  done <<<"$out"
   return 0
 }
 # Nhu lt_hl_den_luot nhung KHONG xet khoa (cua so nay vua giu khoa).
@@ -768,8 +788,8 @@ lt_bat_dau() {
   echo "${M_DAM}== Vòng lặp LIÊN TỤC ==${M_HET}"
   g=$(td_gen)
   [[ "$g" =~ ^[0-9]+$ ]] || { echo "[!] Không đọc được GEN_CURRENT trong 00_cau_hinh.py"; return 1; }
-  if [ "$g" -ge "$TD_GEN_CUOI" ]; then
-    echo "${M_DO}[!] Đời hiện tại $g >= $TD_GEN_CUOI.${M_HET} Release NN_Model chứa tối đa $TD_REL_TOI_DA tệp: không chạy tiếp."
+  if [ "$g" -ge "$(td_gen_cuoi)" ]; then
+    echo "${M_DO}[!] Đời hiện tại $g >= $(td_gen_cuoi).${M_HET} Release NN_Model chứa tối đa $TD_REL_TOI_DA tệp: không chạy tiếp."
     return 1
   fi
   if [ -z "$(td_rel_nn)" ]; then echo "[!] 00_cau_hinh.py chưa có dòng REL_NN"; return 1; fi
@@ -856,8 +876,8 @@ lt_vong_chinh() {
     declare -F quet_mo_coi_tat_ca >/dev/null && quet_mo_coi_tat_ca   # may mo coi con sot tu cac lan xin hong (ghi nho o $TD/xin_hong_*, het han sau FZ_MO_COI_TTL); khong co thi khong ton gi
     if [ $NGAT = 1 ]; then td_hoi_ngat; [ $TD_THOAT = 1 ] && break; fi
     g=$(td_gen)
-    if [ "${g:-0}" -ge "$TD_GEN_CUOI" ] && ! lt_dung_hieu_luc; then
-      td_in "${M_VANG}đã tới đời $g (giới hạn $TD_GEN_CUOI)${M_HET}: Release GitHub chứa tối đa $TD_REL_TOI_DA tệp -> dừng vòng lặp"
+    if [ "${g:-0}" -ge "$(td_gen_cuoi)" ] && ! lt_dung_hieu_luc; then
+      td_in "${M_VANG}đã tới đời $g (giới hạn $(td_gen_cuoi))${M_HET}: Release GitHub chứa tối đa $TD_REL_TOI_DA tệp -> dừng vòng lặp"
       : > "$TD_DUNG"
     fi
     if td_dung_ca && [ "$TD_VAI" != huan_luyen ]; then
