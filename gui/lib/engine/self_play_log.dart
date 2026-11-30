@@ -17,6 +17,15 @@ class SelfPlayLog {
 
   SelfPlayLog(this.header, {this.dir, this.prefix = 'tu_dau'});
 
+  /// Ghi nối vào nhật ký ván dở [path] (chơi tiếp): một dòng `# ...` ([header]) báo lần chơi tiếp, rồi các nước sau đó.
+  /// Phần đọc lại ([parseReplay]) lấy lệnh `position` cuối cùng nên vẫn đủ cả ván.
+  SelfPlayLog.resume(String path, this.header)
+      : dir = null,
+        prefix = 'choi',
+        _file = File(path) {
+    _write('$header\n');
+  }
+
   /// Đường dẫn tệp (null nếu chưa ghi gì hoặc không ghi được).
   String? get path => _file?.path;
 

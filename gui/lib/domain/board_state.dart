@@ -53,6 +53,11 @@ class BoardState {
     return (w, b);
   }
 
+  /// Bàn trống (không quân nào): hiện trong lúc chờ engine báo thế khởi đầu thật.
+  factory BoardState.empty() => BoardState(
+        List.generate(10, (_) => List<Piece?>.filled(10, null), growable: false),
+      );
+
   /// Parse FEN (đầy đủ hoặc chỉ trường bố trí quân). FEN liệt kê hàng 10 → hàng 1.
   /// Chuỗi rỗng/số: số ô trống (xử lý cả số hai chữ số "10").
   factory BoardState.fromFen(String fen) {

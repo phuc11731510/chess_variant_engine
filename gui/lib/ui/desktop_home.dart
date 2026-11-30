@@ -5,6 +5,7 @@ import 'package:flutter/services.dart' show FilteringTextInputFormatter;
 
 import '../config/desktop_settings.dart';
 import '../config/launch_config.dart';
+import '../config/replay_loader.dart';
 import '../engine/engine_service.dart' show EngineService;
 import '../engine/native_ffi_engine.dart' show FfiUciTransport;
 import '../engine/uci_process_engine.dart' show UciProcessEngine;
@@ -220,7 +221,64 @@ class _DesktopHomeState extends State<DesktopHome> {
     final cfg = LaunchConfig(enginePath: _engine ?? '', modelPath: _net?.desktopOnnx, provider: 'cpu', replayPath: f.path,
         humanPlaysWhite: !black);
     final kind = _isPlayLog(f) ? 'ván chơi' : 'ván tự đấu';
-    _open(BoardScreen(key: UniqueKey(), config: cfg, desktopBar: true, title: 'Xem lại $kind · ${tenTep(f.path)}'));
+    _open(BoardScreen(
+      key: UniqueKey(),
+      config: cfg,
+      desktopBar: true,
+      title: 'Xem lại $kind · ${tenTep(f.path)}',
+      // Ván chơi với máy chưa kết thúc: nút "Chơi tiếp" (hiện khi nạp xong mà ván chưa hết).
+      onResume: _isPlayLog(f) ? () => _resumePlay(f, black) : null,
+    ));
+  }
+
+  /// Chơi tiếp ván dở trong nhật ký [f]: nạp lại thế xuất phát + các nước đã đi, bên người cầm như lúc chơi ([black]),
+  /// mạng và cách nghĩ theo cài đặt hiện tại; các nước sau ghi nối vào chính tệp [f].
+  Future<void> _resumePlay(File f, bool black) async {
+    void say(String t) => ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(t)));
+    final net = _net;
+    if (!_engineOk || net == null) {
+      say(!_engineOk ? 'Không thấy engine: $_engine' : 'Chưa có mạng nào: mở Kho mạng (màn hình chính) để tải.');
+      return;
+    }
+    if (_busy != null) return;
+    final ReplayGame g;
+    try {
+      g = readReplayFile(f.path);
+    } catch (e) {
+      say('Không đọc được nhật ký ${tenTep(f.path)}: $e');
+      return;
+    }
+    final m = await _models(net);
+    if (m == null || !mounted) return;
+    final cfg = _s.playConfig(engine: _engine ?? '', model: m.$1, gpuModel: m.$2, cpuThreads: _cpuThreads,
+        startFen: g.startFen, logDir: _repo?.playLogDir, humanWhite: !black, resumeLog: f.path);
+    final title = 'Chơi tiếp · bạn cầm ${black ? 'Đen' : 'Trắng'} · gen${net.gen} · $_providerText · '
+        'máy nghĩ ${_think(_s.plMode, _s.plVisits, _s.plMs)} · ${g.moves.length} nửa nước đã đi';
+    _open(
+      BoardScreen(
+        key: UniqueKey(),
+        config: cfg,
+        engineFactory: _engineFactory,
+        desktopBar: true,
+        title: title,
+        resumeMoves: g.moves,
+        onNewGame: () => _startPlay(replace: true),
+      ),
+      replace: true,
+    );
+  }
+
+  /// Ván chơi với máy chưa kết thúc (nhật ký chưa có dòng `# kết quả:`): chơi tiếp được. Nhớ theo (tệp, giờ sửa).
+  final Map<String, bool> _unfinished = {};
+  bool _isUnfinished(File f) {
+    if (!_isPlayLog(f)) return false;
+    return _unfinished.putIfAbsent('${f.path}|${f.lastModifiedSync().millisecondsSinceEpoch}', () {
+      try {
+        return !f.readAsStringSync().contains('# kết quả:');
+      } catch (_) {
+        return false;
+      }
+    });
   }
 
   static bool _isPlayLog(File f) => tenTep(f.path).startsWith('choi_');
@@ -616,7 +674,7 @@ class _DesktopHomeState extends State<DesktopHome> {
             contentPadding: EdgeInsets.zero,
             leading: Icon(_isPlayLog(f) ? Icons.sports_esports_outlined : Icons.smart_toy_outlined, size: 20),
             title: Text(tenTep(f.path)),
-            subtitle: Text('${_isPlayLog(f) ? 'Chơi với máy' : 'Tự đấu'} · ${when(f)}'),
+            subtitle: Text('${_isPlayLog(f) ? 'Chơi với máy' : 'Tự đấu'} · ${when(f)}${_isUnfinished(f) ? ' · chưa xong (chơi tiếp được)' : ''}'),
             onTap: () => _openLog(f),
           ),
       if (!_inApp)

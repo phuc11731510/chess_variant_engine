@@ -402,8 +402,9 @@ class DesktopSettings {
       );
 
   /// Cấu hình engine của chế độ chơi với máy.
+  /// [humanWhite] / [resumeLog]: chơi tiếp một ván dở (bên người cầm và tệp nhật ký lấy từ ván đó, không theo cài đặt).
   LaunchConfig playConfig({required String engine, required String model, String? startFen, String? logDir,
-          String? gpuModel, int? cpuThreads}) =>
+          String? gpuModel, int? cpuThreads, bool? humanWhite, String? resumeLog}) =>
       LaunchConfig(
     enginePath: engine,
     modelPath: model,
@@ -412,7 +413,8 @@ class DesktopSettings {
     cpuThreads: cpuThreads,
     visits: plMode == ThinkMode.visits ? plVisits : null,
     movetimeMs: plMode == ThinkMode.time ? plMs : null,
-    humanPlaysWhite: plWhite,
+    humanPlaysWhite: humanWhite ?? plWhite,
+    resumeLogPath: resumeLog,
     startFen: startFen,
     temperaturePermille: (plTemperature * 1000).round(),
     eloCutoff: plEloCutoff,

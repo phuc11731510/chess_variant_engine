@@ -28,7 +28,14 @@ class GameController extends ChangeNotifier {
     this.selfPlay = false,
     this.replay = false,
     this.maxPlies = 0,
-  });
+    this.blankUntilLoaded = false,
+  }) {
+    if (blankUntilLoaded) board = BoardState.empty();
+  }
+
+  /// Thế khởi đầu không phải thế chuẩn (ngẫu nhiên): bàn để TRỐNG cho tới khi engine báo thế thật, thay vì vẽ thế
+  /// chuẩn cũ trong lúc chờ.
+  final bool blankUntilLoaded;
 
   /// Nước vừa đi (để tô ô đi/đến) và toàn bộ nước đã đi (UCI thật).
   UciMove? lastMove;
@@ -155,16 +162,41 @@ class GameController extends ChangeNotifier {
     return board.at(from.rank, from.file)?.type;
   }
 
-  Future<void> init() async {
+  /// Bắt đầu ván chơi / tự đấu. [resumeMoves] (chơi tiếp một ván dở): các nước đã đi từ thế xuất phát; nạp lại hết rồi
+  /// ván tiếp tục từ đó (tới lượt máy thì máy đi ngay).
+  Future<void> init({List<String> resumeMoves = const []}) async {
     try {
       await engine.start();
       await engine.newGame();
+      if (resumeMoves.isNotEmpty) await _restore(resumeMoves);
       await _refresh();
       await _maybeEngineMove(); // người cầm Đen thì máy (Trắng) đi trước
     } catch (e) {
       status = 'Loi engine: $e';
-      board = BoardState.fromFen(kVariantStartposFen);
+      board = blankUntilLoaded ? BoardState.empty() : BoardState.fromFen(kVariantStartposFen);
       notifyListeners();
+    }
+  }
+
+  /// Áp lại các nước của ván dở lên engine (không ghi lại vào nhật ký), kiểm từng nước hợp lệ; gặp nước sai thì dừng
+  /// ở đó và báo ở [status].
+  Future<void> _restore(List<String> restoreMoves) async {
+    final Object e = engine;
+    if (e is MoveRestorer) e.restoring = true;
+    try {
+      fens.add(await engine.currentFen());
+      for (final m in restoreMoves) {
+        final lg = await engine.legalMoves();
+        if (!lg.contains(m)) {
+          status = 'Nước thứ ${moves.length + 1} ($m) của nhật ký không hợp lệ: chỉ nạp lại được ${moves.length} nước đầu';
+          break;
+        }
+        await engine.applyMove(m);
+        _recordMove(m);
+        fens.add(await engine.currentFen());
+      }
+    } finally {
+      if (e is MoveRestorer) e.restoring = false;
     }
   }
 
