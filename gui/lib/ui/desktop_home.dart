@@ -201,12 +201,13 @@ class _DesktopHomeState extends State<DesktopHome> {
         desktopBar: true,
         title: title,
         onNewGame: () => _startPlay(replace: true),
+        onAnalyze: _inApp ? (p) => _openLog(File(p), atEnd: true) : null,
       ),
       replace: replace,
     );
   }
 
-  void _openLog(File f) {
+  void _openLog(File f, {bool atEnd = false}) {
     if (!_engineOk) {
       setState(() => _warn = 'Không thấy engine: $_engine');
       return;
@@ -228,6 +229,9 @@ class _DesktopHomeState extends State<DesktopHome> {
       title: 'Xem lại $kind · ${tenTep(f.path)}',
       // Ván chơi với máy chưa kết thúc: nút "Chơi tiếp" (hiện khi nạp xong mà ván chưa hết).
       onResume: _isPlayLog(f) ? () => _resumePlay(f, black) : null,
+      // Phân tích (điện thoại): mạng mặc định = mạng đang chọn ở màn hình chính; ván vừa chơi xong thì mở ở nước cuối.
+      analysisNetGen: _net?.gen,
+      startAtEnd: atEnd,
     ));
   }
 
@@ -263,6 +267,7 @@ class _DesktopHomeState extends State<DesktopHome> {
         title: title,
         resumeMoves: g.moves,
         onNewGame: () => _startPlay(replace: true),
+        onAnalyze: _inApp ? (p) => _openLog(File(p), atEnd: true) : null,
       ),
       replace: true,
     );

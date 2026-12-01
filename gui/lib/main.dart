@@ -123,6 +123,16 @@ class BoardScreen extends StatefulWidget {
 
   /// Xem lại một ván chơi với máy chưa kết thúc: nút "Chơi tiếp" gọi hàm này (null = không có nút).
   final VoidCallback? onResume;
+
+  /// Chơi với máy xong ván: nút "Phân tích ván" gọi hàm này với đường dẫn nhật ký của ván (mở lại ván ở chế độ xem lại + phân tích
+  /// MCTS như app xem ván). Null = không có nút.
+  final void Function(String logPath)? onAnalyze;
+
+  /// Đời mạng dùng mặc định cho prior thô / phân tích (màn hình chính: mạng đang chọn); [dataGen] (đời của dữ liệu) ưu tiên hơn.
+  final int? analysisNetGen;
+
+  /// Xem lại: mở ván ở nước cuối (thay vì ở thế xuất phát), để lùi dần từ cuối ván vừa chơi.
+  final bool startAtEnd;
   const BoardScreen({
     super.key,
     required this.config,
@@ -135,6 +145,9 @@ class BoardScreen extends StatefulWidget {
     this.onNewGame,
     this.resumeMoves,
     this.onResume,
+    this.onAnalyze,
+    this.analysisNetGen,
+    this.startAtEnd = false,
   });
 
   @override
@@ -178,7 +191,7 @@ class _BoardScreenState extends State<BoardScreen> {
   void initState() {
     super.initState();
     if (Platform.isAndroid && _isReplay && widget.engineFactory == null) {
-      _pt = PhanTichCtl(dataGen: widget.dataGen)
+      _pt = PhanTichCtl(dataGen: widget.dataGen ?? widget.analysisNetGen)
         ..onNeedRefresh = _wantPrior
         ..init();
       _pt!.addListener(_onPt);
@@ -232,6 +245,7 @@ class _BoardScreenState extends State<BoardScreen> {
         startFen: g.startFen,
         replaySearches: g.searches,
       );
+      if (widget.startAtEnd) controller.goLive();
     } catch (e) {
       controller.status = 'Không đọc được biên bản $path: $e';
       controller.notifyListeners();
@@ -314,10 +328,11 @@ class _BoardScreenState extends State<BoardScreen> {
   }
 
   /// Nút chọn mạng trên thanh công cụ: các mạng đã tải + mở Kho mạng.
-  Widget _netButton() {
+  Widget _netButton({bool compact = false}) {
     final ctl = _pt!;
     return PopupMenuButton<int>(
-      tooltip: 'Mạng dùng cho prior thô và phân tích',
+      tooltip: 'Mạng dùng cho prior thô và phân tích'
+          '${compact && ctl.netGen != null ? ' (đang dùng gen${ctl.netGen}${ctl.dangDung == null ? '' : ' · ${ctl.dangDung}'})' : ''}',
       onSelected: (g) => g < 0 ? _openKho() : ctl.chooseNet(g),
       itemBuilder: (_) => [
         for (final m in ctl.nets)
@@ -330,7 +345,9 @@ class _BoardScreenState extends State<BoardScreen> {
       ],
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 6),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
+        child: compact
+            ? const Icon(Icons.memory, size: 22, color: Colors.white70)
+            : Row(mainAxisSize: MainAxisSize.min, children: [
           const Icon(Icons.memory, size: 18, color: Colors.white70),
           const SizedBox(width: 2),
           Text(ctl.netGen == null ? 'chưa có mạng' : 'gen${ctl.netGen}${ctl.dangDung == null ? '' : ' · ${ctl.dangDung}'}',
@@ -577,6 +594,26 @@ class _BoardScreenState extends State<BoardScreen> {
               icon: Icon(c.autoPlaying ? Icons.pause : Icons.play_arrow),
               onPressed: c.toggleAutoPlay,
             ),
+          if (_pt != null) ...[
+            _netButton(compact: compact),
+            IconButton(
+              tooltip: 'Phân tích thế đang xem (MCTS + cây tìm kiếm)',
+              icon: const Icon(Icons.account_tree_outlined),
+              onPressed: _openAnalysis,
+            ),
+          ],
+          if (!_isReplay && !selfPlay && c.gameOver && widget.onAnalyze != null && _logPath != null)
+            compact
+                ? IconButton(
+                    tooltip: 'Phân tích ván này (MCTS + cây tìm kiếm, cả nước của bạn và của máy)',
+                    icon: const Icon(Icons.account_tree_outlined),
+                    onPressed: () => widget.onAnalyze!(_logPath!),
+                  )
+                : TextButton.icon(
+                    onPressed: () => widget.onAnalyze!(_logPath!),
+                    icon: const Icon(Icons.account_tree_outlined),
+                    label: const Text('Phân tích ván'),
+                  ),
           if (widget.onResume != null && _isReplay && c.end != null && !c.gameOver)
             compact
                 ? IconButton(tooltip: 'Chơi tiếp ván này', icon: const Icon(Icons.play_circle_outline), onPressed: widget.onResume)
@@ -603,6 +640,12 @@ class _BoardScreenState extends State<BoardScreen> {
         ],
       ),
     );
+  }
+
+  /// Tệp nhật ký của ván đang chơi (engine ghi từng nước); null nếu engine không ghi / chưa có nước nào.
+  String? get _logPath {
+    final Object e = controller.engine;
+    return e is GameLogPath ? e.logPath : null;
   }
 
   void _back10() => controller.goToPly(controller.shownPly - 10);
