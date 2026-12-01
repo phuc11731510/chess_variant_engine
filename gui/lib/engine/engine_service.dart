@@ -23,6 +23,12 @@ abstract interface class MoveRestorer {
   set restoring(bool on);
 }
 
+/// Engine ghi nhật ký ván ([UciProcessEngine]) cho biết tệp nhật ký của ván đang chơi (null nếu chưa ghi nước nào). Để màn chơi mở lại
+/// đúng ván vừa chơi ở chế độ xem lại / phân tích. GUI hỏi bằng `engine is GameLogPath`.
+abstract interface class GameLogPath {
+  String? get logPath;
+}
+
 /// Engine có thêm một bộ luật dự phòng (Android: `libfzcu.so` = luật trước 2026-11-24, phong cấp hàng 8 là
 /// Mã, Tượng, Alibaba, Pháo, Grasshopper). Ván của các đời cũ có nước mà luật mới cấm (phong Tượng / Pháo ở hàng 8),
 /// ván mới có nước mà luật cũ cấm (phong Centaur ở hàng 8); hai tập này không giao nhau nên mỗi ván phát lại được

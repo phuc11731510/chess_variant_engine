@@ -12,7 +12,7 @@ import 'uci_transport.dart';
 /// Mọi output engine được đọc **bất đồng bộ** qua một Stream (không khựng UI).
 /// Mẫu request→response: gửi lệnh rồi `await` dòng phản hồi thoả điều kiện. Vì
 /// engine xử lý lệnh tuần tự trên một luồng đọc, ta gửi/đợi tuần tự là an toàn.
-class UciProcessEngine implements EngineService, SearchLogSource, GameLogSink, MoveRestorer {
+class UciProcessEngine implements EngineService, SearchLogSource, GameLogSink, GameLogPath, MoveRestorer {
   final LaunchConfig config;
   final UciTransport _t;
   bool _started = false;
@@ -223,6 +223,9 @@ class UciProcessEngine implements EngineService, SearchLogSource, GameLogSink, M
 
   @override
   void noteResult(String text) => _log?.result(text);
+
+  @override
+  String? get logPath => _log?.path;
 
   @override
   Future<void> dispose() async {
