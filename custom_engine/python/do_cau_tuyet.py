@@ -149,7 +149,8 @@ NHOM_QUAN = [(0.0, 0.75, "tới 0,75"), (0.75, 1.5, "0,75 - 1,5"), (1.5, 2.5, "1
 NHOM_CHIEU = [(1, 1, "1"), (2, 2, "2"), (3, 3, "3"), (4, 5, "4 - 5"), (6, 9, "6 trở lên")]
 
 
-def do_quan(du, H):
+def do_quan(du, H, con_du=False):
+    """con_du: chỉ lấy thế mà ván còn đi đủ H nửa nước nữa (để so với cách "ván hết sớm: lấy thế cuối")."""
     K = len(NHOM_QUAN)
     ten = ["n", "x", "d", "tang", "giu", "co", "dao", "thang", "hoa", "chieu_dan", "chieu_co"]
     S = {t: np.zeros((du.n, K)) for t in ten}
@@ -157,6 +158,8 @@ def do_quan(du, H):
         t = du.yen_quan(g)
         L = du.L[g]
         t = t[np.abs(L[t]) > 1e-6]
+        if con_du:
+            t = t[t + H <= du.T[g]]
         if not len(t):
             continue
         s = np.sign(L[t]); xx = np.abs(L[t])
