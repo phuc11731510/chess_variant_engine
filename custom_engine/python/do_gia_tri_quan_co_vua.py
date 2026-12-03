@@ -184,13 +184,25 @@ def _lo(args):
     return ma_hoa_van(args)
 
 
+def _tung_van(p, ds, truoc=12):
+    """Như p.imap nhưng chỉ mã hoá trước tối đa `truoc` ván: imap không chờ bên chấm, nên các mảng mã hoá dồn lại trong RAM
+    (đủ 4000 ván là ~8 GB, máy phải tráo ra đĩa)."""
+    cho = []
+    for d in ds:
+        cho.append(p.apply_async(_lo, (d,)))
+        if len(cho) >= truoc:
+            yield cho.pop(0).get()
+    for c in cho:
+        yield c.get()
+
+
 def cham(van_tep, onnx_tep, ra):
     van = pickle.load(open(van_tep, "rb"))
     s = phien(onnx_tep)
     Q, D, T0 = [], [], time.time()
     du, so = [], 0
     with Pool(3) as p:
-        for k, (X, d) in enumerate(p.imap(_lo, [m for m, _ in van], chunksize=1)):
+        for k, (X, d) in enumerate(_tung_van(p, [m for m, _ in van])):
             du.append(X); D.append(d); so += len(X)
             if so >= 256 or k == len(van) - 1:
                 x = np.concatenate(du)
