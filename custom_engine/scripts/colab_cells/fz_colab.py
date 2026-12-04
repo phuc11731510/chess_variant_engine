@@ -1,6 +1,6 @@
 """fz_colab.py -- Colab CLI "an toan" cho menu fz (chay tren DIEN THOAI).
 
-Chay nhu `colab` (cung doi so), nhung sua hai loi cua Colab CLI 0.7.x ma menu va vong lap v gap:
+Chay nhu `colab` (cung doi so), nhung sua ba loi cua Colab CLI 0.7.x ma menu va vong lap v gap:
 
 1. LAM MOI TOKEN BAO LOI "invalid_scope" (2026-10-26, do tren hai tai khoan bi doi dang nhap lai):
    token.json ghi 6 scope CLI da xin, nhung mot so tai khoan chi duoc Google cap 3 scope (openid, email,
@@ -12,6 +12,11 @@ Chay nhu `colab` (cung doi so), nhung sua hai loi cua Colab CLI 0.7.x ma menu va
 2. CLI HOI MA DANG NHAP (input()) NGAY TRONG LENH CHAY NEN -> cua so "dung hinh": dau ra cua lenh bi menu
    bat (out=$(colab new ...)) nen khong thay loi nhac, ma lenh cho ban go ma. Voi FZ_KHONG_HOI=1 (vong
    lap v, cac lenh chay nen) CLI KHONG hoi: in "FZ_CAN_DANG_NHAP" ra stderr va thoat ma 75.
+3. SSH BI TU CHOI HTTP 403 tren moi may Colab moi xin (tu 2026-12-02 tren the gioi, 2026-12-04 00:41 o day;
+   vong lap dung o o 02, cu 10 lan thi tra may roi xin may khac): runtime moi tu choi WebSocket /colab/ssh
+   co header Origin, ma thu vien websocket-client tu gui. Khong gui Origin thi noi duoc (do tren 3 may that).
+   Loi thuong nguon: github.com/googlecolab/google-colab-cli/issues/320. Chi dung den duong /colab/ssh.
+   `fz_giu_may.py proxy` / `chay` goi va() nen moi lan ssh moi tu nhan ban va, khong can mo lai cua so.
 
   python ~/fz_colab.py <lenh colab ...>   # nhu `colab <lenh ...>`
   python ~/fz_colab.py --ai               # DOC EMAIL cua tai khoan Google dang dung token nay (userinfo), ghi
@@ -33,8 +38,26 @@ MA_CAN_DANG_NHAP = 75
 CON_LAI_TOI_THIEU = 600    # token con it hon nhieu giay -> lam moi truoc (de lenh sau khoi tu lam moi)
 
 
+def va_ssh_origin():
+    """WebSocket toi /colab/ssh: khong gui header Origin (xem muc 3 o dau tep). Goi lai nhieu lan chi va mot lan."""
+    import websocket
+    goc = websocket.WebSocket.connect
+    if getattr(goc, "fz_va", False):
+        return
+
+    def noi(self, url, **kw):
+        if "/colab/ssh" in url:
+            kw.setdefault("suppress_origin", True)
+        return goc(self, url, **kw)
+
+    noi.fz_va = True
+    websocket.WebSocket.connect = noi
+
+
 def va(khong_hoi):
-    """Vao Colab CLI (trong tien trinh nay): bo scope khi lam moi token; khong_hoi -> khong bao gio hoi ma."""
+    """Vao Colab CLI (trong tien trinh nay): bo scope khi lam moi token; khong gui Origin tren duong ssh;
+    khong_hoi -> khong bao gio hoi ma."""
+    va_ssh_origin()
     from colab_cli import auth
     goc = auth.Credentials.from_authorized_user_file
 
