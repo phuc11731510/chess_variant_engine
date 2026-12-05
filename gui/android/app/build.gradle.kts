@@ -69,7 +69,7 @@ android {
 }
 
 // Python trong app (Chaquopy, thư viện chuẩn, không pip): mỗi ván một thế khởi đầu mới của chính
-// custom_engine/python/sinh_the_khoi_dau.py (+ luat_py.py nó dùng), gọi từ MainActivity.randomStartFen. Chỉ chép hai tệp
+// custom_engine/python/sinh_the_khoi_dau.py (+ bản cũ và luat_py.py), gọi từ MainActivity.randomStartFen. Chỉ chép ba tệp
 // đó (thư mục python/ còn mã huấn luyện, dữ liệu kiểm), mỗi lần build lấy bản mới nhất.
 val fzPython = layout.buildDirectory.dir("fz_python")
 val chepPython by tasks.registering(Sync::class) {
@@ -78,9 +78,15 @@ val chepPython by tasks.registering(Sync::class) {
 }
 chaquopy {
     sourceSets {
-        getByName("main") { setSrcDirs(listOf(chepPython)) }   // thư mục ra của chepPython (và phụ thuộc vào nó)
+        getByName("main") { setSrcDirs(listOf(fzPython.get().asFile)) }
     }
 }
+// Chaquopy đọc thư mục trên lúc build; phải chép Python trước, nếu không app.imy rỗng (điện thoại
+// không sinh được thế ngẫu nhiên). flutter clean xoá build/fz_python nên phụ thuộc này là bắt buộc.
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("PythonSources") }.configureEach {
+    dependsOn(chepPython)
+}
+tasks.named("preBuild") { dependsOn(chepPython) }
 
 kotlin {
     compilerOptions {
