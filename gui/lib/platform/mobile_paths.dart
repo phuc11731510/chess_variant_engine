@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import '../config/desktop_settings.dart' show HomePaths;
+import '../config/desktop_settings.dart' show HomePaths, StartKind;
 import 'android_paths.dart';
 
 /// [HomePaths] của app FairyZero trên điện thoại: engine nằm trong app (FFI), nhật ký ván và cài đặt trong thư mục
@@ -27,12 +27,12 @@ class MobilePaths implements HomePaths {
   @override
   String get settingsPath => '$files/cai_dat.json';
 
-  /// Thế mới mỗi lần, của chính `sinh_the_khoi_dau.py` chạy bằng Python trong app (Chaquopy, MainActivity.kt).
-  /// [cu] = bản cũ (10 Tốt + 5 Sergeant), false = bản mới (8 Tốt + 4 Sergeant).
+  /// Thế mới mỗi lần, của chính `sinh_the_khoi_dau*.py` chạy bằng Python trong app (Chaquopy, MainActivity.kt).
+  /// [kind] chọn 8 Tốt + 4 Sergeant (quân thêm ngẫu nhiên hay luôn là Mã) hoặc bản cũ 10 Tốt + 5 Sergeant.
   @override
-  Future<String?> randomStartFen({bool cu = false}) async {
+  Future<String?> randomStartFen({StartKind kind = StartKind.moi}) async {
     try {
-      return await AndroidPaths.randomStartFen(cu: cu);
+      return await AndroidPaths.randomStartFen(kind.name);
     } catch (_) {
       return null;
     }

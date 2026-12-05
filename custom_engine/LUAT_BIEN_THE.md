@@ -98,7 +98,8 @@ Toàn bộ con số nằm ở `src/lczero_chess/chess/nn_layout.h` (nguồn chí
 - Hình học nước đi không đổi: nước của Hoàng gia (viền 5×5), Pháo, Grasshopper, Alibaba, Centaur đều rơi vào các loại trượt / Mã / Lạc đà sẵn có. Nước Tốt đi lên hàng 8 **không phong cấp** dùng ô nước thường (trước đây không bao giờ xuất hiện), nên không đụng ô phong cấp.
 - `EncoderCoversVariant` (encoder.cc) kiểm mọi quân và mọi quân phong cấp của luật có chỗ trong mạng; `setup_custom_variant()` gọi nó và thoát nếu thiếu. Một quân hay quân phong cấp chưa có chỗ trong mạng thì engine thoát ngay lúc khởi động thay vì để quân biến mất khỏi đầu vào.
 - **Lịch sử ở đầu ván (2026-11-20):** mạng và bản ghi mã hoá bằng `FillEmptyHistory::ALWAYS` (kiểu lc0): mỗi bàn lịch sử chưa có (7 bàn trước nước đầu tiên, 6 bàn trước nước thứ hai...) là bản sao của **thế đầu ván**, với mọi ván và mọi thế xuất phát; trước đó là `FEN_ONLY` nên ván bắt đầu từ thế xuất phát của biến thể có các bàn rỗng.
-- **Thế khởi đầu ngẫu nhiên:** `python/sinh_the_khoi_dau.py` sinh tệp FEN cho `--start-fen`; `ChessBoard::kStartposFen` vẫn là thế tạm
+- **Thế khởi đầu ngẫu nhiên:** `python/sinh_the_khoi_dau*.py` sinh tệp FEN cho `--start-fen`; vòng lặp fz dùng
+  `sinh_the_khoi_dau_ma.py` (quân thêm luôn là Mã), GUI cho chọn ba loại (xem mục dưới). `ChessBoard::kStartposFen` vẫn là thế tạm
   (thế cũ, không còn là loại thế mà bộ sinh tạo ra).
 - Dữ liệu và mạng của các đời trước **không đọc được** (`KNOWN_VERSIONS = (7,)`). `python/chuyen_v6.py` (đổi dữ liệu cũ sang container) hết tác dụng.
 
@@ -120,6 +121,14 @@ Mỗi bên 30 quân; Đen đối xứng theo hàng (hàng 3 -> 8, hàng 2 -> 9, 
   nhảy: bốc 4 trong 8 quân (2 wildebeest, 2 Alibaba, 2 Pháo, 2 Grasshopper; thuần tuý 4 trong 8,
   không xét loại). Quân thêm: bốc đều một trong Hậu, Tượng, Xe, Centaur. Bộ quân bốc **một lần
   cho cả thế**; hai bên cùng bộ quân, chỉ khác cách xếp (76 bộ; hằng `CUNG_BO_QUAN`).
+- **Ba bộ sinh (GUI cho chọn, vòng lặp fz dùng bộ 3 Mã):**
+  - `sinh_the_khoi_dau.py`: bản mô tả ngay trên, quân thêm bốc ngẫu nhiên trong Hậu/Tượng/Xe/Centaur;
+  - `sinh_the_khoi_dau_ma.py`: quân thêm **luôn là Mã**, nên mỗi bên đúng **3 Mã** (14 quân cố
+    định + 4 quân nhảy); chỉ có 19 bộ quân nhảy khác nhau nên dựng ít bảng hơn, cùng số dòng
+    thì nhanh hơn bản ngẫu nhiên. Vòng lặp fz (`04l`) dùng bộ này;
+  - `sinh_the_khoi_dau_cu.py`: bản cũ 10 Tốt + 5 Sergeant.
+  Ba bộ dùng chung bảng an toàn và cách đếm/lấy mẫu chính xác; bảng chỉ phụ thuộc loại quân và
+  vị trí, không phụ thuộc số lượng nên 3 Mã không thêm ràng buộc.
 - **Ràng buộc an toàn** (như trước): nếu một bên đi hai nước bất kỳ mà bên kia đứng yên thì không
   ăn được quân nào (kể cả nước đầu); kiểm cho cả hai bên. **Hoàng gia chỉ ở hàng 1** (Đen: hàng 10).
 - Hệ quả (suy ra rồi kiểm bằng bộ kiểm hai nước, `sinh_the_khoi_dau.py --kiem-lai-bang`):

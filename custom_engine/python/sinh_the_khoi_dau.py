@@ -430,22 +430,23 @@ def phan_bo_bo_quan():
     return {bo: n / tong for bo, n in kq.items()}
 
 
-def lay_the(rng=random):
+def lay_the(rng=random, lay_bo=lay_bo_quan):
     """(FEN, Trắng, Đen): hai bên xếp độc lập, cùng bộ quân và cùng cấu hình Tốt/Sergeant."""
     pm = rng.randrange(len(PAWN_CAU_HINH))
-    bo = lay_bo_quan(rng)
+    bo = lay_bo(rng)
     w = lay_ben(bo, rng, pm)
-    b = lay_ben(bo if CUNG_BO_QUAN else lay_bo_quan(rng), rng, pm)
+    b = lay_ben(bo if CUNG_BO_QUAN else lay_bo(rng), rng, pm)
     return to_fen(w, b), w, b
 
 
-def sinh_dong(n, rng=random, cap_doi_mau=False):
-    """n dòng FEN. cap_doi_mau: n/2 cặp liền nhau, thế (A,B) rồi thế đổi màu (B,A)."""
+def sinh_dong(n, rng=random, cap_doi_mau=False, lay_bo=lay_bo_quan):
+    """n dòng FEN. cap_doi_mau: n/2 cặp liền nhau, thế (A,B) rồi thế đổi màu (B,A).
+    lay_bo: hàm bốc bộ quân (mặc định `lay_bo_quan`); bộ sinh khác truyền hàm riêng."""
     if cap_doi_mau and n % 2:
         raise ValueError(f"--cap-doi-mau cần số dòng chẵn (mỗi cặp hai dòng liền nhau), nhận {n}")
     # Gom theo (bộ quân, cấu hình Tốt) để mỗi bảng chỉ dựng một lần, rồi xáo thứ tự.
     so = n // 2 if cap_doi_mau else n
-    items = [(lay_bo_quan(rng), rng.randrange(len(PAWN_CAU_HINH))) for _ in range(so)]
+    items = [(lay_bo(rng), rng.randrange(len(PAWN_CAU_HINH))) for _ in range(so)]
     nhom = {}
     for i, k in enumerate(items):
         nhom.setdefault(k, []).append(i)

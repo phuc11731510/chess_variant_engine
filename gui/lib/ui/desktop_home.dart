@@ -111,11 +111,11 @@ class _DesktopHomeState extends State<DesktopHome> {
   }
 
   /// Thế khởi đầu ngẫu nhiên (như sinh dữ liệu) nếu [random]; không sinh được thì thế chuẩn, kèm cảnh báo.
-  /// [cu] = bản cũ (10 Tốt + 5 Sergeant), false = bản mới (8 Tốt + 4 Sergeant).
-  Future<String?> _startFen(bool random, bool cu) async {
+  /// [kind] chọn bản 8 Tốt + 4 Sergeant (quân thêm ngẫu nhiên hay luôn là Mã) hoặc bản cũ 10 Tốt + 5 Sergeant.
+  Future<String?> _startFen(bool random, StartKind kind) async {
     if (!random || _repo == null) return null;
     setState(() => _busy = 'Đang sinh thế khởi đầu ngẫu nhiên…');
-    final fen = await _repo.randomStartFen(cu: cu);
+    final fen = await _repo.randomStartFen(kind: kind);
     if (!mounted) return null;
     setState(() {
       _busy = null;
@@ -135,19 +135,34 @@ class _DesktopHomeState extends State<DesktopHome> {
   String _think(ThinkMode m, int visits, int ms) =>
       m == ThinkMode.visits ? '$visits lượt / nước' : '${_num(ms / 1000)} giây / nước';
   String get _providerText => DesktopSettings.providerName(_s.provider);
-  String _startText(String? fen, bool cu) =>
-      fen == null ? 'thế chuẩn' : 'thế ngẫu nhiên ${cu ? '(cũ)' : '(mới)'}';
-  String get _startKindNote => 'Mới = 8 Tốt + 4 Sergeant (đang dùng); Cũ = 10 Tốt + 5 Sergeant (bản trước)';
-  Widget _startKind(bool cu, void Function(bool) set) => SegmentedButton<bool>(
-    segments: const [
-      ButtonSegment(value: false, label: Text('Mới 8T+4S')),
-      ButtonSegment(value: true, label: Text('Cũ 10T+5S')),
+  String _startName(StartKind k) => switch (k) {
+    StartKind.moi => 'mới',
+    StartKind.moiMa => 'mới +Mã',
+    StartKind.cu => 'cũ',
+  };
+  String _startText(String? fen, StartKind kind) =>
+      fen == null ? 'thế chuẩn' : 'thế ngẫu nhiên (${_startName(kind)})';
+  String get _startKindNote =>
+      'Mới = 8 Tốt + 4 Sergeant, quân thêm bốc ngẫu nhiên trong Hậu/Tượng/Xe/Centaur; '
+      '+Mã = quân thêm luôn là Mã (3 Mã); Cũ = 10 Tốt + 5 Sergeant (bản trước).';
+  Widget _startKind(StartKind kind, void Function(StartKind) set) => Wrap(
+    spacing: 8,
+    runSpacing: 4,
+    children: [
+      for (final k in StartKind.values)
+        ChoiceChip(
+          label: Text(switch (k) {
+            StartKind.moi => 'Mới 8T+4S',
+            StartKind.moiMa => 'Mới +Mã',
+            StartKind.cu => 'Cũ 10T+5S',
+          }),
+          selected: kind == k,
+          onSelected: (_) {
+            set(k);
+            _save();
+          },
+        ),
     ],
-    selected: {cu},
-    onSelectionChanged: (x) {
-      set(x.first);
-      _save();
-    },
   );
 
   /// Mạng engine nạp: (WeightsFile, mạng GPU). Máy tính: bản ONNX gộp (hoặc khung). Điện thoại: 'gpu' chạy .tflite,
@@ -173,7 +188,7 @@ class _DesktopHomeState extends State<DesktopHome> {
   Future<void> _startSelfPlay({bool replace = false}) async {
     final net = _ready();
     if (net == null || _busy != null) return;
-    final fen = await _startFen(_s.spRandomStart, _s.spStartCu);
+    final fen = await _startFen(_s.spRandomStart, _s.spStartKind);
     if (!mounted) return;
     final m = await _models(net);
     if (m == null || !mounted) return;
@@ -181,7 +196,7 @@ class _DesktopHomeState extends State<DesktopHome> {
         startFen: fen, logDir: _repo?.logDir);
     final title = 'Xem tự đấu · gen${net.gen} · $_providerText · ${_think(_s.spMode, _s.spVisits, _s.spMs)} · '
         'T ${_num(_s.spTemperature)} · bỏ nước kém quá ${_s.spEloCutoff > 0 ? '${_num(_s.spEloCutoff)} Elo' : '(tắt)'} · '
-        '${_s.spNoise ? 'có' : 'không'} nhiễu · ${_startText(fen, _s.spStartCu)}';
+        '${_s.spNoise ? 'có' : 'không'} nhiễu · ${_startText(fen, _s.spStartKind)}';
     _open(
       BoardScreen(
         key: UniqueKey(),
@@ -198,7 +213,7 @@ class _DesktopHomeState extends State<DesktopHome> {
   Future<void> _startPlay({bool replace = false}) async {
     final net = _ready();
     if (net == null || _busy != null) return;
-    final fen = await _startFen(_s.plRandomStart, _s.plStartCu);
+    final fen = await _startFen(_s.plRandomStart, _s.plStartKind);
     if (!mounted) return;
     final m = await _models(net);
     if (m == null || !mounted) return;
@@ -207,7 +222,7 @@ class _DesktopHomeState extends State<DesktopHome> {
     final title = 'Chơi với máy · bạn cầm ${_s.plWhite ? 'Trắng' : 'Đen'} · gen${net.gen} · $_providerText · '
         'máy nghĩ ${_think(_s.plMode, _s.plVisits, _s.plMs)} · T ${_num(_s.plTemperature)}'
         '${_s.plTemperature > 0 ? ' · bỏ nước kém quá ${_s.plEloCutoff > 0 ? '${_num(_s.plEloCutoff)} Elo' : '(tắt)'}' : ''}'
-        '${_s.plNoise ? ' · có nhiễu' : ''} · ${_startText(fen, _s.plStartCu)}';
+        '${_s.plNoise ? ' · có nhiễu' : ''} · ${_startText(fen, _s.plStartKind)}';
     _open(
       BoardScreen(
         key: UniqueKey(),
@@ -679,10 +694,10 @@ class _DesktopHomeState extends State<DesktopHome> {
         _s.spNoise, (x) => _s.spNoise = x),
     _row('Thế khởi đầu ngẫu nhiên', _switch(_s.spRandomStart, (x) => _s.spRandomStart = x),
         note: _inApp
-            ? 'mỗi ván một thế mới của sinh_the_khoi_dau.py (Python trong app), như sinh dữ liệu; tắt = thế chuẩn'
-            : 'như sinh dữ liệu và arena (sinh_the_khoi_dau.py); tắt = thế chuẩn'),
+            ? 'mỗi ván một thế mới của sinh_the_khoi_dau*.py (Python trong app), như sinh dữ liệu; tắt = thế chuẩn'
+            : 'như sinh dữ liệu và arena (sinh_the_khoi_dau*.py); tắt = thế chuẩn'),
     if (_s.spRandomStart)
-      _row('Kiểu thế khởi đầu', _startKind(_s.spStartCu, (x) => _s.spStartCu = x), note: _startKindNote),
+      _row('Kiểu thế khởi đầu', _startKind(_s.spStartKind, (x) => _s.spStartKind = x), note: _startKindNote),
     const SizedBox(height: 6),
     FilledButton.icon(
       onPressed: _busy == null ? () => _startSelfPlay() : null,
@@ -713,7 +728,7 @@ class _DesktopHomeState extends State<DesktopHome> {
         _s.plNoise, (x) => _s.plNoise = x),
     _row('Thế khởi đầu ngẫu nhiên', _switch(_s.plRandomStart, (x) => _s.plRandomStart = x)),
     if (_s.plRandomStart)
-      _row('Kiểu thế khởi đầu', _startKind(_s.plStartCu, (x) => _s.plStartCu = x), note: _startKindNote),
+      _row('Kiểu thế khởi đầu', _startKind(_s.plStartKind, (x) => _s.plStartKind = x), note: _startKindNote),
     const Padding(
       padding: EdgeInsets.only(top: 2, bottom: 6),
       child: Text('Máy tìm kiếm với tham số như lúc sinh dữ liệu và giữ cây giữa các nước. Mặc định: nhiệt độ 0, không nhiễu.',

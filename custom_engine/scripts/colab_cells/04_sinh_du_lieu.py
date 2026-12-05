@@ -18,9 +18,10 @@
 # bốc lệch. --temp-elo-cutoff 0 (hoặc ELO_CAT = 0) = tắt. Số lượt thăm là mức
 # SÀN: một lượt tìm kiếm dừng sau lô lá cuối (tối đa +31 với minibatch-size=32), như lc0.
 # Thế khởi đầu: MỖI CẶP VÁN một thế ngẫu nhiên, ván thứ hai đổi màu (2026-11-27, --cap-doi-mau;
-# python/sinh_the_khoi_dau.py, từ 2026-12-05: 8 Tốt + 4 Sergeant, 4 cấu hình Tốt, 1 cấu hình Sergeant,
-# 18 quân còn lại gồm 13 quân cố định + 4 trong 8 quân nhảy + 1 quân thêm; bản cũ 10 Tốt + 5 Sergeant
-# ở sinh_the_khoi_dau_cu.py), sinh mới ở mỗi lần chạy ô (hạt ngẫu nhiên nên các máy Colab không trùng thế).
+# python/sinh_the_khoi_dau_ma.py, từ 2026-12-05: 8 Tốt + 4 Sergeant, 4 cấu hình Tốt, 1 cấu hình Sergeant,
+# 18 quân còn lại gồm 14 quân cố định (3 Mã) + 4 trong 8 quân nhảy; bản gốc quân thêm bốc ngẫu nhiên
+# ở sinh_the_khoi_dau.py, bản cũ 10 Tốt + 5 Sergeant ở sinh_the_khoi_dau_cu.py), sinh mới ở mỗi lần chạy ô
+# (hạt ngẫu nhiên nên các máy Colab không trùng thế).
 # Đo: cấu hình cũ (4 ván, batch 16) 2.766 nps -> 4.049 nps. 24/32 ván không hơn mà phần đuôi dừng mềm
 # dài ra; va chạm 1/1 và tắt out-of-order-eval (như lc0) thì chậm hơn trên máy này -> giữ mặc định.
 # Cache NN 2.000.000 mục (--search-opt nn-cache-size=2000000, như mặc định self-play của lc0; mặc định
@@ -73,15 +74,18 @@ if not co_dung_mem:
 # Tệp thế khởi đầu: một dòng FEN mỗi ván (engine lấy dòng g % số dòng; GAMES dòng, làm tròn lên số chẵn, nên không lặp thế).
 BOOK = f"/content/the_khoi_dau_gen{GEN_CURRENT}.txt"
 # Cặp đổi màu (chủ dự án 2026-11-27): mỗi thế khởi đầu dùng cho HAI ván liền nhau, ván sau Trắng lấy cách xếp của Đen và
-# ngược lại (sinh_the_khoi_dau.py --cap-doi-mau): dấu vết khởi đầu của một ván không còn gắn với đúng một kết quả, nên đầu
-# giá trị không học thuộc được kết quả từng ván qua thế khởi đầu. Mã trên máy chưa có cờ thì sinh như cũ (không dừng ván).
-_cap = " --cap-doi-mau" if "--cap-doi-mau" in open(f"{E}/python/sinh_the_khoi_dau.py", encoding="utf-8").read() else ""
+# ngược lại (sinh_the_khoi_dau_ma.py --cap-doi-mau): dấu vết khởi đầu của một ván không còn gắn với đúng một kết quả, nên đầu
+# giá trị không học thuộc được kết quả từng ván qua thế khởi đầu.
+_G = f"{E}/python/sinh_the_khoi_dau_ma.py"
+if not os.path.exists(_G):
+    raise SystemExit(f"[!] Máy chưa có {_G} (bản 3 Mã) -- chạy ô 02 trên máy này rồi chạy lại.")
+_cap = " --cap-doi-mau" if "--cap-doi-mau" in open(_G, encoding="utf-8").read() else ""
 if not _cap:
-    print("[!] python/sinh_the_khoi_dau.py chưa có --cap-doi-mau: mỗi ván một thế khởi đầu như cũ.")
+    print("[!] python/sinh_the_khoi_dau_ma.py chưa có --cap-doi-mau: mỗi ván một thế khởi đầu như cũ.")
 _n_the = GAMES + GAMES % 2
-!python {E}/python/sinh_the_khoi_dau.py --n {_n_the} --out {BOOK}{_cap}
+!python {_G} --n {_n_the} --out {BOOK}{_cap}
 if not os.path.exists(BOOK) or os.path.getsize(BOOK) == 0:
-    raise SystemExit(f"[!] Không sinh được {BOOK} (python/sinh_the_khoi_dau.py lỗi) -- dừng, không sinh ván.")
+    raise SystemExit(f"[!] Không sinh được {BOOK} (python/sinh_the_khoi_dau_ma.py lỗi) -- dừng, không sinh ván.")
 
 cmd = f"""bash {E}/run.sh --selfplay \
     --games {GAMES} --max-seconds {SECS} \

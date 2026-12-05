@@ -68,6 +68,17 @@ void main() {
     dir.deleteSync(recursive: true);
   });
 
+  test('kiểu thế khởi đầu: 3 loại, đọc được cài đặt cũ chỉ có spStartCu/plStartCu', () {
+    final s = DesktopSettings(spStartKind: StartKind.moiMa, plStartKind: StartKind.cu);
+    final j = s.toJson();
+    expect((j['spStartKind'], j['spStartCu'], j['plStartKind'], j['plStartCu']),
+        ('moiMa', false, 'cu', true));
+    final r = DesktopSettings.fromJson(j);
+    expect((r.spStartKind, r.plStartKind), (StartKind.moiMa, StartKind.cu));
+    final old = DesktopSettings.fromJson({'spStartCu': true, 'plStartCu': false});
+    expect((old.spStartKind, old.plStartKind), (StartKind.cu, StartKind.moi));
+  });
+
   test('cờ dòng lệnh --elo-cutoff / --no-noise / --log-dir', () {
     final c = LaunchConfig.fromArgs(['--self-play', '--elo-cutoff', '40', '--no-noise', '--log-dir', 'X']);
     final o = _opts(c.selfPlayUciOptions);
