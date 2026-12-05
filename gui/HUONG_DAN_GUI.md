@@ -26,8 +26,8 @@ Mở app **không kèm chế độ** ở dòng lệnh (hoặc `--tu-dau`) là v�
   mất khoảng 45–55 giây mỗi nước.
 - **Xem tự đấu:** số lượt thăm hoặc thời gian mỗi nước (mặc định 8000 lượt), nhiệt độ (0,5 cả ván), bỏ nước kém hơn nước nhiều lượt
   thăm nhất quá N Elo (70,44 như sinh dữ liệu; engine chọn nước bằng chính hàm `SelectMoveEdge` của tự đấu, tuỳ chọn UCI
-  `TempEloCutoff`), nhiễu Dirichlet (mặc định TẮT để xem mạng đánh tốt nhất), thế khởi đầu ngẫu nhiên (`sinh_the_khoi_dau.py`, cần
-  `py -3`). Thanh trên: về màn hình chính, Tạm dừng / Tiếp tục (Space), Ván mới, bảng tìm kiếm (L; cần cửa sổ rộng hơn bàn: phóng
+  `TempEloCutoff`), nhiễu Dirichlet (mặc định TẮT để xem mạng đánh tốt nhất), thế khởi đầu ngẫu nhiên (`sinh_the_khoi_dau*.py`, chọn 1 trong 3 kiểu: quân thêm ngẫu nhiên,
+  quân thêm luôn là Mã, hoặc bản cũ 10 Tốt + 5 Sergeant; cần `py -3`). Thanh trên: về màn hình chính, Tạm dừng / Tiếp tục (Space), Ván mới, bảng tìm kiếm (L; cần cửa sổ rộng hơn bàn: phóng
   to cửa sổ). Ván ghi vào `tu_dau_log\tu_dau_*.txt`.
 - **Chơi với máy:** cầm Trắng / Đen, máy nghĩ theo số lượt thăm hoặc thời gian cố định, thế ngẫu nhiên / chuẩn. Máy tìm kiếm như lúc
   sinh dữ liệu nhưng luôn đi nước tốt nhất (nhiệt độ 0), không nhiễu, giữ cây giữa các nước. Thanh nước đi dưới bàn (bấm để xem lại,
@@ -389,9 +389,9 @@ adb install -r build\app\outputs\flutter-apk\app-gui-release.apk
   (Mali thì không). Khung mới CHƯA thử trên Mali của máy bảng (mạng đã tải trên máy bảng vẫn giữ tệp GPU cũ).
 - **Khung CPU mới** (`khung_mang.py`): GELU bằng `BiasGelu` (com.microsoft) như bản gộp của `train.fuse_onnx`; cùng
   `trong_so.bin`, nên app không cần Python.
-- **Thế khởi đầu ngẫu nhiên**: mỗi ván một thế mới của chính `custom_engine/python/sinh_the_khoi_dau.py` (+ `luat_py.py`),
-  chạy bằng Python trong app (Chaquopy 17.2, `android/app/build.gradle.kts` chép hai tệp đó mỗi lần build;
-  `MainActivity.randomStartFen`, kênh `fairyzero/paths`). APK nặng thêm ~20 MB (cả flavor `xem`).
+- **Thế khởi đầu ngẫu nhiên**: mỗi ván một thế mới của một trong ba bộ `custom_engine/python/sinh_the_khoi_dau*.py`
+  (+ `luat_py.py`), chạy bằng Python trong app (Chaquopy 17.2, `android/app/build.gradle.kts` chép bốn tệp đó mỗi lần build;
+  `MainActivity.randomStartFen` nhận `kind` = `moi` / `moiMa` / `cu`, kênh `fairyzero/paths`). APK nặng thêm ~20 MB (cả flavor `xem`).
 - **Bộ đệm mạng**: điện thoại dùng bộ đệm gọn (`nn-cache-compact`, ~300 byte / thế), mặc định 200.000 thế, tối đa
   1.000.000. Kiểu thường giữ sẵn ~1,7 KB / thế: 2.000.000 thế (mặc định máy tính) = 3,4 GB ngay khi engine khởi động,
   Android tắt app vì thiếu bộ nhớ. App khi chạy: ~550-620 MB.

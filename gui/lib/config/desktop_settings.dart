@@ -7,6 +7,12 @@ import 'launch_config.dart';
 /// Máy nghĩ mỗi nước theo số lượt thăm cố định hay thời gian cố định.
 enum ThinkMode { visits, time }
 
+/// Kiểu thế khởi đầu ngẫu nhiên (GUI cho chọn):
+/// - [moi]: 8 Tốt + 4 Sergeant, quân thêm +1 bốc ngẫu nhiên trong Hậu/Tượng/Xe/Centaur;
+/// - [moiMa]: 8 Tốt + 4 Sergeant, quân thêm +1 luôn là Mã (mỗi bên đúng 3 Mã);
+/// - [cu]: 10 Tốt + 5 Sergeant (bản trước).
+enum StartKind { moi, moiMa, cu }
+
 /// Thư mục của kho mã trên máy tính, tìm từ chỗ đặt app: đi ngược lên từ `fairyzero_gui.exe` tới thư mục có
 /// `custom_engine/` (app build nằm ở `gui/build/windows/x64/runner/Release/`).
 /// Chỗ của những thứ màn hình chính cần: engine, nhật ký ván, cài đặt, bộ sinh thế khởi đầu. Máy tính: [RepoPaths] (kho mã);
@@ -26,8 +32,8 @@ abstract interface class HomePaths {
   String? get settingsPath;
 
   /// Một thế khởi đầu ngẫu nhiên như lúc sinh dữ liệu; null nếu không có.
-  /// [cu] = bản cũ (10 Tốt + 5 Sergeant), false = bản mới (8 Tốt + 4 Sergeant).
-  Future<String?> randomStartFen({bool cu = false});
+  /// [kind] chọn bản 8 Tốt + 4 Sergeant (quân thêm ngẫu nhiên hay luôn là Mã) hoặc bản cũ 10 Tốt + 5 Sergeant.
+  Future<String?> randomStartFen({StartKind kind = StartKind.moi});
 }
 
 class RepoPaths implements HomePaths {
@@ -43,6 +49,7 @@ class RepoPaths implements HomePaths {
   @override
   String get playLogDir => _j([root, 'choi_log']);
   String get startGenerator => _j([root, 'custom_engine', 'python', 'sinh_the_khoi_dau.py']);
+  String get startGeneratorMa => _j([root, 'custom_engine', 'python', 'sinh_the_khoi_dau_ma.py']);
   String get startGeneratorCu => _j([root, 'custom_engine', 'python', 'sinh_the_khoi_dau_cu.py']);
   @override
   String get layMang => _j([root, 'custom_engine', 'python', 'lay_mang.py']);
@@ -65,13 +72,18 @@ class RepoPaths implements HomePaths {
     return null;
   }
 
-  /// Một thế khởi đầu ngẫu nhiên y như lúc sinh dữ liệu và arena (`sinh_the_khoi_dau.py --n 1`, cần `py -3`); null nếu
+  /// Một thế khởi đầu ngẫu nhiên y như lúc sinh dữ liệu và arena (`sinh_the_khoi_dau*.py --n 1`, cần `py -3`); null nếu
   /// không sinh được (không có Python, bộ sinh lỗi).
   @override
-  Future<String?> randomStartFen({bool cu = false}) async {
+  Future<String?> randomStartFen({StartKind kind = StartKind.moi}) async {
     final out = File(_j([Directory.systemTemp.path, 'fz_the_khoi_dau_$pid.txt']));
     try {
-      final r = await Process.run('py', ['-3', cu ? startGeneratorCu : startGenerator, '--n', '1', '--out', out.path])
+      final generator = switch (kind) {
+        StartKind.moi => startGenerator,
+        StartKind.moiMa => startGeneratorMa,
+        StartKind.cu => startGeneratorCu,
+      };
+      final r = await Process.run('py', ['-3', generator, '--n', '1', '--out', out.path])
           .timeout(const Duration(seconds: 60));
       if (r.exitCode != 0 || !out.existsSync()) return null;
       for (final l in out.readAsLinesSync()) {
@@ -239,8 +251,8 @@ class DesktopSettings {
   bool spNoise;
   bool spRandomStart;
 
-  /// Kiểu thế khởi đầu: false = mới (8 Tốt + 4 Sergeant), true = cũ (10 Tốt + 5 Sergeant).
-  bool spStartCu;
+  /// Kiểu thế khởi đầu: [StartKind.moi] / [StartKind.moiMa] / [StartKind.cu].
+  StartKind spStartKind;
 
   // Chơi với máy.
   ThinkMode plMode;
@@ -249,8 +261,8 @@ class DesktopSettings {
   bool plWhite;
   bool plRandomStart;
 
-  /// Kiểu thế khởi đầu: false = mới (8 Tốt + 4 Sergeant), true = cũ (10 Tốt + 5 Sergeant).
-  bool plStartCu;
+  /// Kiểu thế khởi đầu: [StartKind.moi] / [StartKind.moiMa] / [StartKind.cu].
+  StartKind plStartKind;
 
   /// Chơi với máy: nhiệt độ chọn nước (0 = luôn đi nước tốt nhất), ngưỡng Elo (chỉ có tác dụng khi nhiệt độ > 0), nhiễu.
   double plTemperature;
@@ -271,13 +283,13 @@ class DesktopSettings {
     this.spEloCutoff = LaunchConfig.trainingEloCutoff,
     this.spNoise = false,
     this.spRandomStart = true,
-    this.spStartCu = false,
+    this.spStartKind = StartKind.moi,
     this.plMode = ThinkMode.visits,
     this.plVisits = 800,
     this.plMs = 5000,
     this.plWhite = true,
     this.plRandomStart = true,
-    this.plStartCu = false,
+    this.plStartKind = StartKind.moi,
     this.plTemperature = 0,
     this.plEloCutoff = LaunchConfig.trainingEloCutoff,
     this.plNoise = false,
@@ -307,13 +319,15 @@ class DesktopSettings {
     'spEloCutoff': spEloCutoff,
     'spNoise': spNoise,
     'spRandomStart': spRandomStart,
-    'spStartCu': spStartCu,
+    'spStartKind': spStartKind.name,
+    'spStartCu': spStartKind == StartKind.cu,   // khoá cũ, để bản GUI trước đọc được
     'plMode': plMode.name,
     'plVisits': plVisits,
     'plMs': plMs,
     'plWhite': plWhite,
     'plRandomStart': plRandomStart,
-    'plStartCu': plStartCu,
+    'plStartKind': plStartKind.name,
+    'plStartCu': plStartKind == StartKind.cu,   // khoá cũ, để bản GUI trước đọc được
     'plTemperature': plTemperature,
     'plEloCutoff': plEloCutoff,
     'plNoise': plNoise,
@@ -337,6 +351,18 @@ class DesktopSettings {
 
     ThinkMode mode(String k, ThinkMode def) =>
         ThinkMode.values.firstWhere((m) => m.name == j[k], orElse: () => def);
+    StartKind startKind(String k, String cuKey, StartKind def) {
+      final v = j[k];
+      if (v is String) {
+        for (final x in StartKind.values) {
+          if (x.name == v) return x;
+        }
+      }
+      final cu = j[cuKey];   // cài đặt cũ chỉ có khoá bool
+      if (cu is bool) return cu ? StartKind.cu : StartKind.moi;
+      return def;
+    }
+
     final p = pick<String>('provider', d.provider);
     return DesktopSettings(
       provider: providers.contains(p) ? p : d.provider,
@@ -348,13 +374,13 @@ class DesktopSettings {
       spEloCutoff: nonNeg('spEloCutoff', d.spEloCutoff),
       spNoise: pick<bool>('spNoise', d.spNoise),
       spRandomStart: pick<bool>('spRandomStart', d.spRandomStart),
-      spStartCu: pick<bool>('spStartCu', d.spStartCu),
+      spStartKind: startKind('spStartKind', 'spStartCu', d.spStartKind),
       plMode: mode('plMode', d.plMode),
       plVisits: posInt('plVisits', d.plVisits),
       plMs: posInt('plMs', d.plMs),
       plWhite: pick<bool>('plWhite', d.plWhite),
       plRandomStart: pick<bool>('plRandomStart', d.plRandomStart),
-      plStartCu: pick<bool>('plStartCu', d.plStartCu),
+      plStartKind: startKind('plStartKind', 'plStartCu', d.plStartKind),
       plTemperature: nonNeg('plTemperature', d.plTemperature),
       plEloCutoff: nonNeg('plEloCutoff', d.plEloCutoff),
       plNoise: pick<bool>('plNoise', d.plNoise),

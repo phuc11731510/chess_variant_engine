@@ -17,8 +17,9 @@ import io.flutter.plugin.common.MethodChannel
 ///  - `downloadDir`: thư mục Download chung (dữ liệu huấn luyện của vòng lặp Termux nằm ở Download/FairyZero).
 ///  - `hasAllFilesAccess` / `requestAllFilesAccess`: quyền "Truy cập mọi tệp" (MANAGE_EXTERNAL_STORAGE). Từ Android 11,
 ///    app không đọc được tệp .xz do Termux ghi trong Download nếu thiếu quyền này; người dùng bật MỘT LẦN trong Cài đặt.
-///  - `randomStartFen`: một thế khởi đầu ngẫu nhiên MỚI của sinh_the_khoi_dau.py (Python trong app, Chaquopy), như lúc
-///    sinh dữ liệu; null nếu lỗi. Chạy ở luồng nền (lần đầu khởi động Python ~1 giây).
+///  - `randomStartFen`: một thế khởi đầu ngẫu nhiên MỚI của sinh_the_khoi_dau*.py (Python trong app, Chaquopy), như lúc
+///    sinh dữ liệu; `kind` = "moi" (quân thêm ngẫu nhiên), "moiMa" (quân thêm luôn là Mã) hoặc "cu" (10 Tốt + 5 Sergeant);
+///    null nếu lỗi. Chạy ở luồng nền (lần đầu khởi động Python ~1 giây).
 /// Tự viết tại đây (không phải pub plugin) nên build Android trên Windows không đòi symlink / Developer Mode.
 class MainActivity : FlutterActivity() {
     private val channelName = "fairyzero/paths"
@@ -36,9 +37,10 @@ class MainActivity : FlutterActivity() {
                         Build.VERSION.SDK_INT < Build.VERSION_CODES.R || Environment.isExternalStorageManager()
                     )
                     "randomStartFen" -> Thread {
-                        val cu = call.argument<Boolean>("cu") ?: false
+                        val kind = call.argument<String>("kind")
+                            ?: if (call.argument<Boolean>("cu") == true) "cu" else "moi"
                         val fen = try {
-                            randomStartFen(cu)
+                            randomStartFen(kind)
                         } catch (e: Throwable) {
                             null
                         }
@@ -53,13 +55,17 @@ class MainActivity : FlutterActivity() {
             }
     }
 
-    private fun randomStartFen(cu: Boolean): String {
+    private fun randomStartFen(kind: String): String {
         synchronized(Python::class.java) {
             if (!Python.isStarted()) Python.start(AndroidPlatform(this))
         }
         val py = Python.getInstance()
         val rng = py.getModule("random").callAttr("SystemRandom")
-        val mod = if (cu) "sinh_the_khoi_dau_cu" else "sinh_the_khoi_dau"
+        val mod = when (kind) {
+            "cu" -> "sinh_the_khoi_dau_cu"
+            "moiMa" -> "sinh_the_khoi_dau_ma"
+            else -> "sinh_the_khoi_dau"
+        }
         return py.getModule(mod).callAttr("sinh_dong", 1, rng, false).asList()[0].toString()
     }
 

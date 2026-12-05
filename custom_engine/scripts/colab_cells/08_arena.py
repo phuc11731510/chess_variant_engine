@@ -59,16 +59,20 @@ print("FZ_ARENA_DUNG_MEM=" + ("co" if co_dung_mem else "khong"))
 print("FZ_ARENA_THE_NGAU_NHIEN=" + ("co" if co_the_arena else "khong"))
 print("FZ_ARENA_TIM_KIEM_HANG=" + ("co" if co_arena_hang else "khong"))
 
-# Thế khởi đầu NGẪU NHIÊN như ô 04 (2026-11-20, chủ dự án chọn): mỗi CẶP ván (ván chẵn A cầm Trắng, ván lẻ A cầm
+# Thế khởi đầu NGẪU NHIÊN như ô 04/04l (2026-11-20, chủ dự án chọn): mỗi CẶP ván (ván chẵn A cầm Trắng, ván lẻ A cầm
 # Đen) chơi cùng một thế, nên mỗi thế được chơi với cả hai màu -- hai bên của một thế ngẫu nhiên không đối xứng.
-# Cần (GAMES + 1) // 2 thế; hạt giống ngẫu nhiên mỗi lần chạy (mỗi máy một tệp khác nhau). Binary cũ không có
-# --start-fen cho arena: ô sẽ báo lỗi "unknown flag" -> lấy binary mới (ô 02).
+# Cần (GAMES + 1) // 2 thế; hạt giống ngẫu nhiên mỗi lần chạy (mỗi máy một tệp khác nhau). Dùng bộ sinh 3 Mã
+# (sinh_the_khoi_dau_ma.py) cho khớp dữ liệu huấn luyện. Binary cũ không có --start-fen cho arena: ô sẽ báo lỗi
+# "unknown flag" -> lấy binary mới (ô 02).
 BOOK = f"/content/the_khoi_dau_arena_gen{GEN_CURRENT}.txt"
 N_THE = (GAMES + 1) // 2
+_G = f"{E}/python/sinh_the_khoi_dau_ma.py"
 if not _thieu and co_the_arena:
-    !python {E}/python/sinh_the_khoi_dau.py --n {N_THE} --out {BOOK}
+    if not os.path.exists(_G):
+        raise SystemExit(f"[!] Máy chưa có {_G} (bản 3 Mã) -- chạy ô 02 trên máy này rồi chạy lại.")
+    !python {_G} --n {N_THE} --out {BOOK}
     if not os.path.exists(BOOK) or os.path.getsize(BOOK) == 0:
-        raise SystemExit(f"[!] Không sinh được {BOOK} (python/sinh_the_khoi_dau.py lỗi) -- dừng, không chạy arena.")
+        raise SystemExit(f"[!] Không sinh được {BOOK} (python/sinh_the_khoi_dau_ma.py lỗi) -- dừng, không chạy arena.")
 
 cmd = f"""bash {E}/run.sh --arena \
     --model-a {A_NET} \

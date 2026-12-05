@@ -45,17 +45,22 @@ print("FZ_ELO_CAT=" + (f"{ELO_CAT}" if co_elo_cat and ELO_CAT > 0 else "khong"))
 if ELO_CAT > 0 and not co_elo_cat:
     print("[!] Binary chưa có --temp-elo-cutoff: sinh dữ liệu KHÔNG loại nước sai. Chạy ô 02 / đưa binary mới lên Release.")
 
-# Tệp thế khởi đầu: thế ngẫu nhiên (python/sinh_the_khoi_dau.py, luật 2026-12-05: 8 Tốt + 4 Sergeant),
-# hạt giống ngẫu nhiên mỗi lần chạy.
+# Tệp thế khởi đầu: thế ngẫu nhiên của bộ sinh "quân thêm luôn là Mã" (python/sinh_the_khoi_dau_ma.py,
+# luật 2026-12-05: 8 Tốt + 4 Sergeant, mỗi bên đúng 3 Mã), hạt giống ngẫu nhiên mỗi lần chạy.
+# Bản gốc sinh_the_khoi_dau.py (quân thêm bốc ngẫu nhiên trong Hậu/Tượng/Xe/Centaur) vẫn giữ nguyên cho GUI;
+# vòng lặp fz dùng bản 3 Mã này.
 # Cặp đổi màu (chủ dự án 2026-11-27): mỗi thế khởi đầu dùng cho HAI ván liền nhau, ván sau Trắng lấy cách xếp của Đen và
-# ngược lại (sinh_the_khoi_dau.py --cap-doi-mau): dấu vết khởi đầu của một ván không còn gắn với đúng một kết quả, nên đầu
-# giá trị không học thuộc được kết quả từng ván qua thế khởi đầu. Mã trên máy chưa có cờ thì sinh như cũ (không dừng ván).
-_cap = " --cap-doi-mau" if "--cap-doi-mau" in open(f"{E}/python/sinh_the_khoi_dau.py", encoding="utf-8").read() else ""
+# ngược lại (sinh_the_khoi_dau_ma.py --cap-doi-mau): dấu vết khởi đầu của một ván không còn gắn với đúng một kết quả, nên đầu
+# giá trị không học thuộc được kết quả từng ván qua thế khởi đầu.
+_G = f"{E}/python/sinh_the_khoi_dau_ma.py"
+if not os.path.exists(_G):
+    raise SystemExit(f"[!] Máy chưa có {_G} (bản 3 Mã) -- chạy ô 02 trên máy này rồi chạy lại (hoặc để vòng lặp xin máy mới).")
+_cap = " --cap-doi-mau" if "--cap-doi-mau" in open(_G, encoding="utf-8").read() else ""
 if not _cap:
-    print("[!] python/sinh_the_khoi_dau.py chưa có --cap-doi-mau: mỗi ván một thế khởi đầu như cũ.")
-!python {E}/python/sinh_the_khoi_dau.py --n {N_THE} --out {BOOK}{_cap}
+    print("[!] python/sinh_the_khoi_dau_ma.py chưa có --cap-doi-mau: mỗi ván một thế khởi đầu như cũ.")
+!python {_G} --n {N_THE} --out {BOOK}{_cap}
 if not os.path.exists(BOOK) or os.path.getsize(BOOK) == 0:
-    raise SystemExit(f"[!] Không sinh được {BOOK} (python/sinh_the_khoi_dau.py lỗi) -- dừng, không sinh ván.")
+    raise SystemExit(f"[!] Không sinh được {BOOK} (python/sinh_the_khoi_dau_ma.py lỗi) -- dừng, không sinh ván.")
 
 cmd = f"""bash {E}/run.sh --selfplay \
     --games {GAMES} --max-seconds {SECS} \
