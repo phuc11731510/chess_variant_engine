@@ -73,7 +73,7 @@ android {
 // đó (thư mục python/ còn mã huấn luyện, dữ liệu kiểm), mỗi lần build lấy bản mới nhất.
 val fzPython = layout.buildDirectory.dir("fz_python")
 val chepPython by tasks.registering(Sync::class) {
-    from("../../../custom_engine/python") { include("sinh_the_khoi_dau.py", "luat_py.py") }
+    from("../../../custom_engine/python") { include("sinh_the_khoi_dau.py", "sinh_the_khoi_dau_cu.py", "luat_py.py") }
     into(fzPython)
 }
 chaquopy {

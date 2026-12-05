@@ -26,7 +26,8 @@ abstract interface class HomePaths {
   String? get settingsPath;
 
   /// Một thế khởi đầu ngẫu nhiên như lúc sinh dữ liệu; null nếu không có.
-  Future<String?> randomStartFen();
+  /// [cu] = bản cũ (10 Tốt + 5 Sergeant), false = bản mới (8 Tốt + 4 Sergeant).
+  Future<String?> randomStartFen({bool cu = false});
 }
 
 class RepoPaths implements HomePaths {
@@ -42,6 +43,7 @@ class RepoPaths implements HomePaths {
   @override
   String get playLogDir => _j([root, 'choi_log']);
   String get startGenerator => _j([root, 'custom_engine', 'python', 'sinh_the_khoi_dau.py']);
+  String get startGeneratorCu => _j([root, 'custom_engine', 'python', 'sinh_the_khoi_dau_cu.py']);
   @override
   String get layMang => _j([root, 'custom_engine', 'python', 'lay_mang.py']);
   @override
@@ -66,10 +68,10 @@ class RepoPaths implements HomePaths {
   /// Một thế khởi đầu ngẫu nhiên y như lúc sinh dữ liệu và arena (`sinh_the_khoi_dau.py --n 1`, cần `py -3`); null nếu
   /// không sinh được (không có Python, bộ sinh lỗi).
   @override
-  Future<String?> randomStartFen() async {
+  Future<String?> randomStartFen({bool cu = false}) async {
     final out = File(_j([Directory.systemTemp.path, 'fz_the_khoi_dau_$pid.txt']));
     try {
-      final r = await Process.run('py', ['-3', startGenerator, '--n', '1', '--out', out.path])
+      final r = await Process.run('py', ['-3', cu ? startGeneratorCu : startGenerator, '--n', '1', '--out', out.path])
           .timeout(const Duration(seconds: 60));
       if (r.exitCode != 0 || !out.existsSync()) return null;
       for (final l in out.readAsLinesSync()) {
@@ -237,12 +239,18 @@ class DesktopSettings {
   bool spNoise;
   bool spRandomStart;
 
+  /// Kiểu thế khởi đầu: false = mới (8 Tốt + 4 Sergeant), true = cũ (10 Tốt + 5 Sergeant).
+  bool spStartCu;
+
   // Chơi với máy.
   ThinkMode plMode;
   int plVisits;
   int plMs;
   bool plWhite;
   bool plRandomStart;
+
+  /// Kiểu thế khởi đầu: false = mới (8 Tốt + 4 Sergeant), true = cũ (10 Tốt + 5 Sergeant).
+  bool plStartCu;
 
   /// Chơi với máy: nhiệt độ chọn nước (0 = luôn đi nước tốt nhất), ngưỡng Elo (chỉ có tác dụng khi nhiệt độ > 0), nhiễu.
   double plTemperature;
@@ -263,11 +271,13 @@ class DesktopSettings {
     this.spEloCutoff = LaunchConfig.trainingEloCutoff,
     this.spNoise = false,
     this.spRandomStart = true,
+    this.spStartCu = false,
     this.plMode = ThinkMode.visits,
     this.plVisits = 800,
     this.plMs = 5000,
     this.plWhite = true,
     this.plRandomStart = true,
+    this.plStartCu = false,
     this.plTemperature = 0,
     this.plEloCutoff = LaunchConfig.trainingEloCutoff,
     this.plNoise = false,
@@ -297,11 +307,13 @@ class DesktopSettings {
     'spEloCutoff': spEloCutoff,
     'spNoise': spNoise,
     'spRandomStart': spRandomStart,
+    'spStartCu': spStartCu,
     'plMode': plMode.name,
     'plVisits': plVisits,
     'plMs': plMs,
     'plWhite': plWhite,
     'plRandomStart': plRandomStart,
+    'plStartCu': plStartCu,
     'plTemperature': plTemperature,
     'plEloCutoff': plEloCutoff,
     'plNoise': plNoise,
@@ -336,11 +348,13 @@ class DesktopSettings {
       spEloCutoff: nonNeg('spEloCutoff', d.spEloCutoff),
       spNoise: pick<bool>('spNoise', d.spNoise),
       spRandomStart: pick<bool>('spRandomStart', d.spRandomStart),
+      spStartCu: pick<bool>('spStartCu', d.spStartCu),
       plMode: mode('plMode', d.plMode),
       plVisits: posInt('plVisits', d.plVisits),
       plMs: posInt('plMs', d.plMs),
       plWhite: pick<bool>('plWhite', d.plWhite),
       plRandomStart: pick<bool>('plRandomStart', d.plRandomStart),
+      plStartCu: pick<bool>('plStartCu', d.plStartCu),
       plTemperature: nonNeg('plTemperature', d.plTemperature),
       plEloCutoff: nonNeg('plEloCutoff', d.plEloCutoff),
       plNoise: pick<bool>('plNoise', d.plNoise),

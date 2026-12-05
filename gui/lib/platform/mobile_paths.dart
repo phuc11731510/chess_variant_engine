@@ -28,10 +28,11 @@ class MobilePaths implements HomePaths {
   String get settingsPath => '$files/cai_dat.json';
 
   /// Thế mới mỗi lần, của chính `sinh_the_khoi_dau.py` chạy bằng Python trong app (Chaquopy, MainActivity.kt).
+  /// [cu] = bản cũ (10 Tốt + 5 Sergeant), false = bản mới (8 Tốt + 4 Sergeant).
   @override
-  Future<String?> randomStartFen() async {
+  Future<String?> randomStartFen({bool cu = false}) async {
     try {
-      return await AndroidPaths.randomStartFen();
+      return await AndroidPaths.randomStartFen(cu: cu);
     } catch (_) {
       return null;
     }
