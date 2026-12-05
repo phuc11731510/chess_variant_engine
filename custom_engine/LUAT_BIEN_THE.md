@@ -102,27 +102,41 @@ Toàn bộ con số nằm ở `src/lczero_chess/chess/nn_layout.h` (nguồn chí
   (thế cũ, không còn là loại thế mà bộ sinh tạo ra).
 - Dữ liệu và mạng của các đời trước **không đọc được** (`KNOWN_VERSIONS = (7,)`). `python/chuyen_v6.py` (đổi dữ liệu cũ sang container) hết tác dụng.
 
-## Thế khởi đầu ngẫu nhiên (từ 2026-11-24)
+## Thế khởi đầu ngẫu nhiên (từ 2026-12-05: 8 Tốt + 4 Sergeant)
 
-Mỗi bên 30 quân; Đen đối xứng theo hàng (hàng 3 là hàng 8, hàng 2 là hàng 9, hàng 1 là hàng 10), bốc độc lập với Trắng.
+Bản CŨ (10 Tốt + 5 Sergeant, 6 cấu hình Sergeant, 2026-11-24) vẫn giữ nguyên trong
+`python/sinh_the_khoi_dau_cu.py` để dùng lại khi cần.
 
-- **Hàng 3: 10 Tốt**, cố định.
-- **Hàng 2: 5 Sergeant** theo một trong 6 cấu hình bốc đều (`S` Sergeant, `1` ô dành cho quân khác): `S1S1S1S1S1`, `1SS1S1S1S1`, `1S1SS1S1S1`,
-  `1S1S1SS1S1`, `1S1S1S1SS1`, `1S1S1S1S1S`.
-- **15 quân còn lại** xếp vào 10 ô hàng 1 và 5 ô quân của hàng 2: Hoàng gia, 2 Mã, 2 Xe, Hậu, 2 Tượng, 2 Centaur (10 quân luôn có)
-  + **4 quân nhảy** + **1 quân thêm**. 4 quân nhảy: bốc 4 quân trong 8 quân (2 wildebeest, 2 Alibaba, 2 Pháo, 2 Grasshopper) giữ lại, thuần tuý
-  4 trong 8 quân chứ không xét loại, nên có thể mất cả hai Pháo hoặc giữ đủ bốn loại. Quân thêm: bốc đều một trong Hậu, Tượng, Xe, Centaur.
-  Bộ quân (4 quân nhảy giữ lại + quân thêm) bốc **một lần cho cả thế**, hai bên cùng bộ quân, chỉ khác cách xếp (76 bộ khác nhau; hằng
-  `CUNG_BO_QUAN` của bộ sinh).
-- **Ràng buộc an toàn** (của chủ dự án, như trước): nếu một bên đi hai nước bất kỳ mà bên kia đứng yên thì không ăn được quân nào (kể cả nước
-  đầu); kiểm cho cả hai bên. **Ràng buộc vị trí mới:** Hoàng gia chỉ ở hàng 1 (Đen: hàng 10).
-- Hệ quả của hàng 3 kín Tốt (suy luận rồi kiểm bằng bộ kiểm hai nước, `sinh_the_khoi_dau.py --kiem-lai-bang`, cả 6 cấu hình): ở 5 ô quân của hàng 2 không được
-  đứng Pháo, Grasshopper, wildebeest (hoặc Hoàng gia); Tượng và Hậu chỉ đứng được ở cột e, f (mỗi cấu hình có đúng một ô quân ở cột e hoặc f); Pháo ở
-  hàng 1 không đứng ngay dưới Mã hoặc Alibaba của hàng 2. Hàng 1 không còn ràng buộc nào khác.
-- Cách xếp của một bên được bốc **đều trên mọi cách xếp hợp lệ** (đếm chính xác, không thử đi thử lại): từ 29,5 triệu đến 914 triệu cách mỗi
-  bên mỗi cấu hình Sergeant, tuỳ bộ quân; khoảng 67 bit cả thế (`--thong-ke`). 2000 thế sinh trong 0,3 giây trong Python.
-- Thế của các đời trước (hàng 3 chỉ 8 Tốt ở cột b..i, 4 Sergeant ở b d g i, 18 quân xếp ngẫu nhiên vào 18 ô còn lại) là luật cũ của bộ sinh;
-  dữ liệu đời 0 đến 54 sinh từ đó.
+Mỗi bên 30 quân; Đen đối xứng theo hàng (hàng 3 -> 8, hàng 2 -> 9, hàng 1 -> 10). Hai bên dùng
+**cùng một cấu hình Tốt và Sergeant** (đối xứng qua trục giữa hàng 5 và hàng 6); chỉ cách xếp quân
+ở hàng 1 và các ô "1" là bốc độc lập.
+
+- **Hàng 3: 8 Tốt** + 2 ô `1` cho quân khác, bốc đều một trong 4 cấu hình:
+  `1PPPPPPPP1`, `P1PPPPPP1P`, `PP1PPPP1PP`, `PPP1PP1PPP`.
+- **Hàng 2: 4 Sergeant** + 6 ô `1`, cấu hình duy nhất `1S1S2S1S1` (`2` = hai ô `1` liền; S ở cột
+  b, d, g, i).
+- **18 quân còn lại** xếp vào 10 ô hàng 1 + 6 ô `1` hàng 2 + 2 ô `1` hàng 3: Hoàng gia, 2 Mã,
+  3 Xe, Hậu, 3 Tượng, 3 Centaur (13 quân luôn có) + **4 quân nhảy** + **1 quân thêm**. 4 quân
+  nhảy: bốc 4 trong 8 quân (2 wildebeest, 2 Alibaba, 2 Pháo, 2 Grasshopper; thuần tuý 4 trong 8,
+  không xét loại). Quân thêm: bốc đều một trong Hậu, Tượng, Xe, Centaur. Bộ quân bốc **một lần
+  cho cả thế**; hai bên cùng bộ quân, chỉ khác cách xếp (76 bộ; hằng `CUNG_BO_QUAN`).
+- **Ràng buộc an toàn** (như trước): nếu một bên đi hai nước bất kỳ mà bên kia đứng yên thì không
+  ăn được quân nào (kể cả nước đầu); kiểm cho cả hai bên. **Hoàng gia chỉ ở hàng 1** (Đen: hàng 10).
+- Hệ quả (suy ra rồi kiểm bằng bộ kiểm hai nước, `sinh_the_khoi_dau.py --kiem-lai-bang`):
+  - ô `1` hàng 2: Mã, Xe, Centaur, Alibaba luôn được; Hậu, Tượng thêm ở cột e, f và ở một số cột
+    cạnh ô `1` hàng 3 tuỳ cấu hình Tốt (cấu hình a/j: e, f; b/i: a, e, f, j; c/h: e, f;
+    d/g: c, e, f, h); Pháo, Grasshopper, wildebeest, Hoàng gia không được;
+  - ô `1` hàng 3: chỉ Mã, Centaur, Alibaba;
+  - cặp bị cấm: Pháo hàng 1 cùng cột với Mã/Alibaba hàng 2; Pháo hàng 1 cùng cột với
+    Mã/Centaur/Alibaba hàng 3; Xe hàng 2 cùng cột với Mã/Centaur/Alibaba hàng 3; Hậu/Tượng hàng 2
+    chéo với Mã/Centaur/Alibaba hàng 3 ở cấu hình b/i và d/g. Ngoài ra, nước đầu là Tốt/Sergeant
+    có thể mở đường cho quân khác ăn ở nước hai; bảng cho phép ở trên đã tính cả các trường hợp này
+    (ví dụ cấu hình a/j không cho Hậu/Tượng đứng ở a2/j2).
+- Cách xếp của một bên được bốc **đều trên mọi cách xếp hợp lệ**: quy hoạch động theo cột đếm
+  chính xác mọi dãy 6 ô `1` hàng 2 + 2 ô `1` hàng 3, nhân với số cách xếp hàng 1 còn lại, rồi bốc
+  đều. Không thử đi thử lại. `--thong-ke` in số cách xếp; 6000 thế khoảng 3 giây trong Python.
+- Thế 10 Tốt + 5 Sergeant của 2026-11-24 dùng `sinh_the_khoi_dau_cu.py`; thế 8 Tốt ở cột b..i,
+  4 Sergeant ở b d g i của các đời 0-54 là luật cũ hơn, không còn dùng.
 
 
 ## Trạng thái cài đặt (2026-11-16, nhánh `luat-moi`)
