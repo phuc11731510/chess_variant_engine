@@ -45,7 +45,8 @@ print("FZ_ELO_CAT=" + (f"{ELO_CAT}" if co_elo_cat and ELO_CAT > 0 else "khong"))
 if ELO_CAT > 0 and not co_elo_cat:
     print("[!] Binary chưa có --temp-elo-cutoff: sinh dữ liệu KHÔNG loại nước sai. Chạy ô 02 / đưa binary mới lên Release.")
 
-# Tệp thế khởi đầu: thế ngẫu nhiên (python/sinh_the_khoi_dau.py, luật 2026-11-24), hạt giống ngẫu nhiên mỗi lần chạy.
+# Tệp thế khởi đầu: thế ngẫu nhiên (python/sinh_the_khoi_dau.py, luật 2026-12-05: 8 Tốt + 4 Sergeant),
+# hạt giống ngẫu nhiên mỗi lần chạy.
 # Cặp đổi màu (chủ dự án 2026-11-27): mỗi thế khởi đầu dùng cho HAI ván liền nhau, ván sau Trắng lấy cách xếp của Đen và
 # ngược lại (sinh_the_khoi_dau.py --cap-doi-mau): dấu vết khởi đầu của một ván không còn gắn với đúng một kết quả, nên đầu
 # giá trị không học thuộc được kết quả từng ván qua thế khởi đầu. Mã trên máy chưa có cờ thì sinh như cũ (không dừng ván).
