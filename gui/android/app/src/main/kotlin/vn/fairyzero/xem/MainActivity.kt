@@ -36,8 +36,9 @@ class MainActivity : FlutterActivity() {
                         Build.VERSION.SDK_INT < Build.VERSION_CODES.R || Environment.isExternalStorageManager()
                     )
                     "randomStartFen" -> Thread {
+                        val cu = call.argument<Boolean>("cu") ?: false
                         val fen = try {
-                            randomStartFen()
+                            randomStartFen(cu)
                         } catch (e: Throwable) {
                             null
                         }
@@ -52,13 +53,14 @@ class MainActivity : FlutterActivity() {
             }
     }
 
-    private fun randomStartFen(): String {
+    private fun randomStartFen(cu: Boolean): String {
         synchronized(Python::class.java) {
             if (!Python.isStarted()) Python.start(AndroidPlatform(this))
         }
         val py = Python.getInstance()
         val rng = py.getModule("random").callAttr("SystemRandom")
-        return py.getModule("sinh_the_khoi_dau").callAttr("sinh_dong", 1, rng, false).asList()[0].toString()
+        val mod = if (cu) "sinh_the_khoi_dau_cu" else "sinh_the_khoi_dau"
+        return py.getModule(mod).callAttr("sinh_dong", 1, rng, false).asList()[0].toString()
     }
 
     private fun openAllFilesSettings() {

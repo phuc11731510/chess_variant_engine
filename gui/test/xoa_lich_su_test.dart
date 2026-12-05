@@ -19,7 +19,7 @@ class _Paths implements HomePaths {
   @override
   String? get settingsPath => '$root/cai_dat.json';
   @override
-  Future<String?> randomStartFen() async => null;
+  Future<String?> randomStartFen({bool cu = false}) async => null;
 }
 
 void main() {
