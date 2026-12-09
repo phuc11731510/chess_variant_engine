@@ -365,6 +365,7 @@ Danh sách ô, đối chiếu với sổ tay `FairyZero_1.ipynb`:
 | 08 | `08_arena.py` | 6 | arena |
 | 09 | `09_dung_viec_nen.py` | — | dừng ngay ô đang chạy nền |
 | 09b | `09b_dung_mem.py` | — | dừng MỀM ô 04: không nhận ván mới, chơi nốt ván dở, rồi 06 chạy tiếp |
+| 04t | `04t_thien_tai.py` | — | quét thế thiên tài `!!` / nước hay `!` của cửa sổ riêng `fz` → `b` (không thuộc vòng lặp; xem 9.3) |
 
 ---
 
@@ -981,6 +982,32 @@ kéo từ Colab về như `[selfplay] k/N ... nps`, `[nhip]`, `step`) được g
 - Cập nhật: `bash ~/lay_ve.sh` (tải thêm `~/fz_nhat_ky.py`; `menu.sh` mới có đoạn bọc ở đầu). Cửa sổ nào đang chạy bằng bản cũ thì chưa được ghi
   cho tới khi mở lại.
 - Kiểm: `python/test_fz_nhat_ky.py` (48 mục; cần pty Unix: chạy trong WSL/Linux/Termux).
+
+### 9.3. Cửa sổ "thế thiên tài" (`fz` → `b`, từ 2026-12-09)
+
+Một cửa sổ Termux **riêng, chạy song song với vòng lặp `v` / `w`**, không đụng tới nó: giữ một máy T4, cho **hai bên cùng một mạng** tự chơi ván, rồi hỏi **mọi thế của ván**
+ba lần (prior thô = tìm 1 nút, tìm nông, tìm sâu) để đánh dấu thế có **nước thiên tài `!!`** hoặc **nước hay `!`**. Chỉ dùng kết quả tìm kiếm của engine (không luật tay, không xếp hạng).
+Định nghĩa đầy đủ (G, ngưỡng, hai tìm kiếm so sánh) nằm ở đầu `custom_engine/python/thien_tai.py`.
+
+- **Mở:** menu `fz` → phím **`b`**, hoặc `fz thien_tai [G] [bộ sinh] [lọc]` (bỏ trống thì hỏi, Enter = lần chọn trước). Ba tuỳ chọn:
+  - **Ngưỡng G (Elo)** gắn nhãn, mặc định 70,44 (= hằng số loại nước sai của huấn luyện nhưng KHÔNG bắt buộc, gõ số khác tuỳ ý);
+  - **Bộ sinh ván = số lượt khi chơi:** `G3,G5` (mặc định, xen kẽ từng đợt; G3 = 200 lượt hai bên, không PCR; G5 = PCR 75% nước 200 lượt / 25% nước 8000 lượt) hoặc tự chọn
+    `nông:sâu:%`, ví dụ `200:8000:25` (= G5), `100:3000:40`;
+  - **Số lượt khi LỌC** `nông:sâu` (mặc định `200:8000`): KHÁC với số lượt tìm nông khi chơi; đây là hai tìm kiếm đem so sánh để chấm `!!` / `!`.
+- **Tham số tìm kiếm** giữ như sinh dữ liệu huấn luyện, chỉ **tắt nhiễu Dirichlet**; bốc nước theo nhiệt độ 0,5 và loại nước kém quá 70,44 Elo; thế khởi đầu từ bộ sinh 3 Mã với cặp đổi màu.
+  Lượt thăm của mỗi lần lọc không bao giờ quá 8000.
+- **Binary engine:** cửa sổ này hỏi mạng bằng engine UCI (`--uci-nn`: `nneval policy` + `go nodes` + `RootStats`), nên cần binary `custom_engine` dựng từ mã **từ 2026-11-27**
+  (`nneval policy`; `--uci-nn` chạy mạng `.fzw` bằng fzcuda có từ 2026-11-25). Binary Release dựng 2026-11-24 **chưa đủ**: ô 04t kiểm trước khi sinh ván và thoát mã 4 với dòng
+  "engine không dùng được", cửa sổ dừng ngay (không thử lại vô ích). Dựng bản mới bằng `bien_dich_linux_cuda.bat` (Docker) rồi đưa lên Release là việc của chủ dự án.
+- **Xin máy** đúng nguyên tắc nhiều cửa sổ của vòng lặp (khoá chọn chung `.khoa_chon`, lịch xin chung `.xin_sau`, bỏ qua tài khoản đang dùng ở cửa sổ khác, chụp hạn mức trước khi trả máy).
+  Dấu hiệu của cửa sổ này là `tt_w_<pid>` / `tt_may_<tk>` và phiên Colab tên `fztt` nên vòng lặp không nhầm nó với máy của mình.
+- **Kết quả:** cứ ~45 giây cửa sổ tải về các ván **có thế `!!` / `!`** (cả ván, kèm dấu hiệu: ở nửa nước nào, nước nào) thành các **gói bất biến**
+  `Download/FairyZero/thien_tai/goi/tt_<run>_<offset>.zip` (mỗi gói: các tệp ván `<mã ván>.xz` + `dau_hieu.jsonl`), kèm `thong_ke_<run>.json` (số thế đã quét, số `!!`, `!`).
+  Gói chỉ được ghi một lần, nên app đọc lúc nào cũng thấy gói nguyên vẹn.
+- **Dừng:** Ctrl+C → **d** = dừng mềm (ô dừng ngay sau thế đang quét, tải nốt, trả máy), **q** = thoát ngay (máy vẫn chạy, mở lại `b` để nhận lại), Enter = tiếp tục.
+- **Xoá ván trong app** ghi mã ván vào `thien_tai/da_xoa.txt` (mỗi dòng một mã); cửa sổ Termux đọc tệp này và **không lưu lại** các ván đó.
+- **Xem trong app** FairyZero xem ván (`vn.fairyzero.xem`): thẻ **Thế thiên tài** ở màn hình đầu; xem `gui/HUONG_DAN_GUI.md` mục 10.
+- **Kiểm:** `python/test_thien_tai.py` (90), `test_thien_tai_sinh.py` (37), `test_fz_thien_tai.py` (53), `test_fz_thien_tai.sh` (74; cần bash, chạy trong WSL), `gui/test/thien_tai_*.dart`.
 
 ## 10. Giữ Termux sống khi tắt màn hình
 

@@ -174,13 +174,15 @@ LIENTUC=                              # `fz lien_tuc`: vong lap LIEN TUC (engine
 [ "${1:-}" = lien_tuc ] && LIENTUC=1
 NAPSOM=                               # `fz nap_som [phut]`: cua so NAP SOM han muc (fz_nap_som.sh), chay song song vong lap
 [ "${1:-}" = nap_som ] && NAPSOM=1
+THIENTAI=                             # `fz thien_tai`: cua so THE THIEN TAI (fz_thien_tai.sh): quet the co nuoc thien tai !! / nuoc hay !, chay song song vong lap
+[ "${1:-}" = thien_tai ] && THIENTAI=1
 # `fz dung`: dung mem MOI cua so vong lap tu dong tren dien thoai nay (go o bat ky cua so nao).
 if [ "${1:-}" = dung ]; then
   mkdir -p "$TKG/.tu_dong" && : > "$TKG/.tu_dong/dung_tay"
   echo "[đã yêu cầu dừng mềm] Mọi cửa sổ vòng lặp: chơi nốt ván dở, gom, tải về, trả máy rồi thoát."
   exit 0
 fi
-[ -n "$LE$TUDONG$LIENTUC$NAPSOM" ] || hoi_trung "$TK" "$S" || exit 1
+[ -n "$LE$TUDONG$LIENTUC$NAPSOM$THIENTAI" ] || hoi_trung "$TK" "$S" || exit 1
 dat_tk "$TK"
 [ -n "$LE" ] || ghi_cua_so
 # fz_colab.py = Colab CLI da sua loi lam moi token (invalid_scope -> doi dang nhap lai moi gio). KHONG_HOI=1:
@@ -1658,10 +1660,26 @@ nap_som() {
   ghi_cua_so
 }
 
+# Muc b / `fz thien_tai`: quet the co nuoc thien tai (!!) / nuoc hay (!) bang chinh ket qua tim kiem cua mang (1 nut / 200 nut / 8000 nut), giu MOT may T4
+# theo dung nguyen tac xin may cua vong lap (~/fz_thien_tai.sh, xem dau tep do; o 04t + python/thien_tai.py), ket qua ve Download/FairyZero/thien_tai
+# (app FairyZero xem van doc). Chay o cua so RIENG, song song vong lap v / w.
+thien_tai() {                                     # $1 $2 $3 = nguong G, bo sinh van (nong:sau:%), so luot loc (nong:sau) tuy chon: `fz thien_tai 50 200:8000:25 200:8000`; bo trong = hoi
+  da_giao && return
+  [ -f ~/fz_tu_dong.sh ] && [ -f ~/fz_thien_tai.sh ] && [ -f ~/fz_thien_tai.py ] || { echo "[!] Thiếu ~/fz_tu_dong.sh, ~/fz_thien_tai.sh hoặc ~/fz_thien_tai.py -- chạy: bash ~/lay_ve.sh"; return; }
+  # shellcheck source=/dev/null
+  source ~/fz_tu_dong.sh
+  td_ranh         # cua so nay KHONG giu tai khoan nao luc dau (vong lap khong bo qua tai khoan dang dat cua menu)
+  # shellcheck source=/dev/null
+  source ~/fz_thien_tai.sh
+  tt_vong "${1:-}" "${2:-}" "${3:-}"
+  ghi_cua_so
+}
+
 if [ -n "$LE" ]; then tai_len "$2" "${3:-}"; exit; fi
 if [ -n "$TUDONG" ]; then tu_dong; exit; fi
 if [ -n "$LIENTUC" ]; then lien_tuc; exit; fi
 if [ -n "$NAPSOM" ]; then nap_som "${2:-}"; exit; fi
+if [ -n "$THIENTAI" ]; then thien_tai "${2:-}" "${3:-}" "${4:-}"; exit; fi
 if [ $# -gt 0 ]; then chay_cac_o "$@"; exit; fi
 
 # Mo menu: may cua cua so nay con thi bao dam tien trinh giu may (~/fz_giu_may.py) dang chay --
@@ -1704,6 +1722,7 @@ while true; do
   echo " v    Vòng lặp tự động: sinh -> huấn luyện -> lên đời"
   echo " w    Vòng lặp LIÊN TỤC: engine chơi mãi, huấn luyện chạy chồng (không chạy cùng v)"
   echo " n    Nạp sớm: nhận tài khoản tới giờ nạp lại (xin T4 rồi trả) -- mở ở cửa sổ riêng"
+  echo " b    Thế thiên tài: quét thế có nước thiên tài !! / nước hay ! (cửa sổ riêng, chạy cùng v / w)"
   echo " z    Chuyển sang máy khác: xuất / nhập ghế lái (tài khoản, hạn mức, vòng lặp, dữ liệu)"
   echo " q    Thoát"
   echo "--------------------------------------"
@@ -1728,6 +1747,7 @@ while true; do
   v|V) tu_dong; dung; continue ;;
   w|W) lien_tuc; dung; continue ;;
   n|N) nap_som; dung; continue ;;
+  b|B) thien_tai; dung; continue ;;
   t|T) tra_may; continue ;;
   p|P) chon_may; continue ;;
   g|G) doi_doi; dung; continue ;;

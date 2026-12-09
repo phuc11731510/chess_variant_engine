@@ -5,8 +5,10 @@ import 'package:flutter/material.dart';
 
 import '../data/game_library.dart' show groupSource;
 import '../data/generation_cache.dart';
+import '../data/thien_tai.dart';
 import '../platform/android_paths.dart';
 import 'kho_mang_screen.dart';
+import 'thien_tai_screen.dart';
 
 /// Màn hình đầu của app Android: các đời dữ liệu huấn luyện tìm thấy trên máy, bấm một đời để xem các ván trong đó.
 /// Có hai kiểu dữ liệu do vòng lặp Termux ghi vào `Download/FairyZero`:
@@ -17,7 +19,8 @@ import 'kho_mang_screen.dart';
 class AndroidHome extends StatefulWidget {
   /// Màn hình xem ván của một đời dữ liệu đã đổi trong [cacheDir] (main.dart dựng BoardScreen); [gen] = đời mạng đã sinh
   /// dữ liệu đó (null nếu không biết), để màn xem chọn sẵn mạng cùng đời trong Kho mạng.
-  final Widget Function(String cacheDir, int? gen) openViewer;
+  /// [game] = số ván mở sẵn (thứ tự trong bảng ván của [cacheDir]); null = ván đầu.
+  final Widget Function(String cacheDir, int? gen, {int? game}) openViewer;
   const AndroidHome({super.key, required this.openViewer});
 
   @override
@@ -54,6 +57,12 @@ class _AndroidHomeState extends State<AndroidHome> with WidgetsBindingObserver {
   bool _loading = true;
   String? _error;
   List<_Source> _sources = [];
+
+  /// Gói "thế thiên tài" (cửa sổ Termux fz -> b) đang có trong [_root]/thien_tai/goi; null = chưa có gì.
+  ({int games, int hai, int mot, int packs})? _tt;
+
+  /// Tên thư mục đệm của bảng ván các gói thế thiên tài đang mở (một thư mục dùng chung cho mọi lần mở).
+  static const _ttCache = 'thien_tai';
 
   @override
   void initState() {
@@ -113,7 +122,13 @@ class _AndroidHomeState extends State<AndroidHome> with WidgetsBindingObserver {
         await AndroidPaths.hasAllFilesAccess();
     final out = <_Source>[];
     String? err;
+    ({int games, int hai, int mot, int packs})? tt;
     if (access) {
+      try {
+        tt = thienTaiSummary(root);
+      } on Object {
+        tt = null; // gói đang ghi dở / không đọc được: thẻ thế thiên tài lần quét sau
+      }
       try {
         final dir = Directory(root);
         if (!dir.existsSync()) {
@@ -177,6 +192,7 @@ class _AndroidHomeState extends State<AndroidHome> with WidgetsBindingObserver {
         for (final s in out)
           if (s.cached || s.isZip) cacheNameOf(s.name),
         if (_viewing != null) _viewing!.split('/').last,
+        _ttCache, // bảng ván của các gói thế thiên tài (màn xem đang đọc từ đó)
       };
       purgeStaleCaches('$_filesDir/xem', keep);
     }
@@ -184,9 +200,51 @@ class _AndroidHomeState extends State<AndroidHome> with WidgetsBindingObserver {
     setState(() {
       _access = access;
       _sources = out;
+      _tt = tt;
       _error = err;
       _loading = false;
     });
+  }
+
+  /// Màn quản lý gói "thế thiên tài": xem, gom, xoá gói / ván.
+  Future<void> _openThienTaiScreen() async {
+    final root = _root;
+    if (root == null) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ThienTaiScreen(root: root, onOpen: _openThienTai, onChanged: _scan),
+      ),
+    );
+    if (mounted) _scan();
+  }
+
+  /// Mở các gói thế thiên tài [files] ở màn xem ván: đổi sang bảng ván (có tiến độ), ghi dấu hiệu cạnh bảng, rồi mở [gameId] (hoặc
+  /// ván đầu). Cả ván được xem, các thế có dấu hiệu được đánh dấu trên thanh nước đi.
+  Future<void> _openThienTai(List<String> files, {String? gameId, required String title}) async {
+    if (files.isEmpty) return;
+    final cacheDir = _cacheDirOf(_ttCache);
+    _viewing = cacheDir;
+    try {
+      final ok = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => _ConvertDialog(source: groupSource(files), cacheDir: cacheDir, title: title),
+      );
+      if (ok != true || !mounted) return;
+      writeMarksCache(cacheDir);
+      int? gen;
+      for (final f in files) {
+        final gs = readPack(f)?.games;
+        if (gs != null && gs.isNotEmpty) gen = gs.first.netGen;
+        if (gen != null) break;
+      }
+      final game = gameId == null ? null : gameIndexIn(cacheDir, gameId);
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => widget.openViewer(cacheDir, gen, game: game)),
+      );
+    } finally {
+      _viewing = null;
+    }
   }
 
   /// Gói của vòng lặp liên tục: `goi/goi_<số thứ tự>_n<đời mạng>_<số ván>_<số thế>.zip` (hoặc nằm thẳng trong [root] nếu
@@ -362,7 +420,8 @@ class _AndroidHomeState extends State<AndroidHome> with WidgetsBindingObserver {
                 const SizedBox(height: 8),
                 if (!_access) _permissionCard(),
                 if (_access && _error != null) _note(_error!),
-                if (_access && _error == null && _sources.isEmpty)
+                if (_access && _tt != null) _thienTaiTile(_tt!),
+                if (_access && _error == null && _sources.isEmpty && _tt == null)
                   _note(
                     'Chưa thấy đời dữ liệu nào (games_genN, hoặc các gói goi/goi_*.zip của vòng lặp liên tục) '
                     'trong thư mục này. Vòng lặp Termux ghi vào Download/FairyZero; có thể đổi thư mục ở menu ⋮.',
@@ -401,6 +460,18 @@ class _AndroidHomeState extends State<AndroidHome> with WidgetsBindingObserver {
           ),
         ],
       ),
+    ),
+  );
+
+  /// Thẻ "Thế thiên tài": các ván có nước thiên tài (!!) / nước hay (!) do cửa sổ Termux fz -> b tải về.
+  Widget _thienTaiTile(({int games, int hai, int mot, int packs}) t) => Card(
+    color: const Color(0xFF3F3A2A),
+    child: ListTile(
+      leading: const Icon(Icons.auto_awesome, size: 32, color: Color(0xFFFFD54F)),
+      title: const Text('Thế thiên tài', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+      subtitle: Text('${t.games} ván · ${t.hai} !! · ${t.mot} ! · ${t.packs} gói'),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: _openThienTaiScreen,
     ),
   );
 

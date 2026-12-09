@@ -8,6 +8,7 @@ import 'config/launch_config.dart';
 import 'config/replay_library.dart';
 import 'config/replay_loader.dart';
 import 'data/generation_cache.dart';
+import 'data/thien_tai.dart';
 import 'domain/game_controller.dart';
 import 'engine/engine_service.dart';
 import 'engine/uci_process_engine.dart';
@@ -79,10 +80,10 @@ class FairyZeroApp extends StatelessWidget {
           ? DesktopHome(paths: mobilePaths)
           : Platform.isAndroid
           ? AndroidHome(
-              openViewer: (cacheDir, gen) {
+              openViewer: (cacheDir, gen, {game}) {
                 final preparer = GameFilePreparer(cacheDir);
                 return BoardScreen(
-                  config: LaunchConfig(enginePath: '', replayDir: cacheDir),
+                  config: LaunchConfig(enginePath: '', replayDir: cacheDir, replayGame: game),
                   prepareGame: (e) => preparer.ensure(e.id),
                   dataGen: gen,
                 );
@@ -263,6 +264,110 @@ class _BoardScreenState extends State<BoardScreen> {
       return;
     }
     await _openFile(_library!.pathOf(e));
+    // Ván của gói thế thiên tài: mở thẳng ở dấu hiệu đầu tiên của ván (cả ván vẫn xem được, các dấu hiệu còn lại có nút nhảy tới).
+    final ms = e.marks;
+    if (ms.isNotEmpty && mounted) controller.goToPly(ms.first.ply);
+  }
+
+  /// Dấu hiệu `!!` / `!` của ván đang mở (rỗng với ván thường).
+  List<ThienTaiMark> get _marks => _current?.marks ?? const [];
+
+  /// Dấu hiệu của thế đang hiện trên bàn (thế sau [GameController.shownPly] nửa nước), hoặc null.
+  ThienTaiMark? get _markHere {
+    final ply = controller.shownPly;
+    for (final m in _marks) {
+      if (m.ply == ply) return m;
+    }
+    return null;
+  }
+
+  /// Nhảy tới dấu hiệu kế tiếp ([dir] = 1) hoặc trước đó (-1) của ván; hết thì quay vòng.
+  void _gotoMark(int dir) {
+    final ms = _marks;
+    if (ms.isEmpty) return;
+    final ply = controller.shownPly;
+    ThienTaiMark? pick;
+    if (dir > 0) {
+      for (final m in ms) {
+        if (m.ply > ply) {
+          pick = m;
+          break;
+        }
+      }
+      pick ??= ms.first;
+    } else {
+      for (final m in ms.reversed) {
+        if (m.ply < ply) {
+          pick = m;
+          break;
+        }
+      }
+      pick ??= ms.last;
+    }
+    controller.goToPly(pick.ply);
+  }
+
+  static const _markBarHeight = 80.0;
+
+  /// Thanh dấu hiệu của ván thế thiên tài (trên thanh nước đi): nút nhảy tới dấu hiệu trước / sau, và khi bàn đang ở thế có dấu hiệu
+  /// thì nói rõ nước nào được gắn `!!` / `!` (ô đi / đến của nước đó được tô trên bàn). Null với ván thường.
+  Widget? _markBar() {
+    final ms = _marks;
+    if (ms.isEmpty) return null;
+    final here = _markHere;
+    final idx = here == null ? -1 : ms.indexOf(here);
+    final hai = ms.where((m) => m.brilliant).length;
+    final head = here == null
+        ? 'Ván có ${ms.length} thế được đánh dấu ($hai !!, ${ms.length - hai} !) · bấm ⏭ để tới thế đó (phím M)'
+        : '${here.nhan}  dấu hiệu ${idx + 1}/${ms.length} · thế sau nửa nước ${here.ply} · '
+              '${controller.shownBoard.whiteToMove ? 'Trắng' : 'Đen'} đi · hơn nước đối thủ ${here.g.toStringAsFixed(0)} Elo';
+    final String? detail;
+    if (here == null) {
+      detail = null;
+    } else if (here.brilliant) {
+      detail =
+          'Nước thiên tài (ô được tô): ${here.a8k} — tìm sâu chọn ${here.a8k} (khi tìm nông được ${here.n200A8k} lượt, '
+          'prior thô ${(here.pA8k * 100).toStringAsFixed(1)}%), tìm nông chọn ${here.a200}, prior thô chọn ${here.a1}';
+    } else {
+      detail =
+          'Nước hay (ô được tô): ${here.a8k} — cả tìm nông lẫn tìm sâu đều chọn ${here.a8k}, prior thô chọn ${here.a1} '
+          '(prior thô của ${here.a8k}: ${(here.pA8k * 100).toStringAsFixed(1)}%)';
+    }
+    final color = here == null
+        ? Colors.white70
+        : (here.brilliant ? const Color(0xFFFFD54F) : const Color(0xFF4DD0E1));
+    return Container(
+      height: _markBarHeight,
+      color: const Color(0xFF2B2A27),
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Row(
+        children: [
+          IconButton(
+            tooltip: 'Dấu hiệu trước',
+            icon: const Icon(Icons.skip_previous),
+            onPressed: () => _gotoMark(-1),
+          ),
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(head, maxLines: 2, overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: color, fontSize: 13, fontWeight: here == null ? FontWeight.normal : FontWeight.bold)),
+                if (detail != null)
+                  Text(detail, maxLines: 2, overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white70, fontSize: 11)),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: 'Dấu hiệu sau (M)',
+            icon: const Icon(Icons.skip_next),
+            onPressed: () => _gotoMark(1),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -721,6 +826,8 @@ class _BoardScreenState extends State<BoardScreen> {
                   _pickerKey.currentState?.selectRelative(1),
               const SingleActivator(LogicalKeyboardKey.keyG): () =>
                   setState(() => _showPicker = !_showPicker),
+              const SingleActivator(LogicalKeyboardKey.keyM): () => _gotoMark(1),
+              const SingleActivator(LogicalKeyboardKey.keyM, shift: true): () => _gotoMark(-1),
             },
           },
         },
@@ -755,7 +862,10 @@ class _BoardScreenState extends State<BoardScreen> {
                               flipped: flipped,
                               selectedFlat: controller.selected?.flat,
                               targetFlats: controller.targets,
-                              lastMoveFlats: controller.shownLastMoveFlats,
+                              // Thế có dấu hiệu: tô ô đi / đến của nước thiên tài (nước hay) thay cho nước vừa đi.
+                              lastMoveFlats: (_markHere?.a8kFlats.isNotEmpty ?? false)
+                                  ? _markHere!.a8kFlats
+                                  : controller.shownLastMoveFlats,
                               onTapSquare: controller.onTapSquare,
                               promoSquare: controller.promoSquare,
                               promoOptions: controller.promoOptions,
@@ -851,17 +961,24 @@ class _BoardScreenState extends State<BoardScreen> {
                     ),
                 ],
               );
-              final strip = MoveStrip(
+              final moveStrip = MoveStrip(
                 moves: controller.moves,
                 shownPly: controller.shownPly,
                 live: !controller.inReview,
                 checks: controller.checksGiven,
+                marks: _marks.isEmpty ? null : {for (final m in _marks) m.ply: m.nhan},
                 onSelect: controller.goToPly,
                 onFirst: controller.goStart,
                 onPrev: controller.stepBack,
                 onNext: controller.stepForward,
                 onLast: controller.goLive,
               );
+              // Ván của gói thế thiên tài: thanh dấu hiệu nằm ngay trên thanh nước đi.
+              final markBar = _markBar();
+              final strip = markBar == null
+                  ? moveStrip
+                  : Column(mainAxisSize: MainAxisSize.min, children: [markBar, moveStrip]);
+              final stripH = _stripHeight + (markBar == null ? 0.0 : _markBarHeight);
               if (!selfPlay) {
                 // Chơi với máy: trên máy tính (mở từ màn hình chính) thêm thanh công cụ và thanh nước đi (bấm một nước để
                 // xem lại thế đó; End = về thế hiện tại để đi tiếp).
@@ -892,7 +1009,7 @@ class _BoardScreenState extends State<BoardScreen> {
                 builder: (context, box) {
                   final lib = _library;
                   final tb = (touch || bar) ? _toolbarHeight : 0.0;
-                  final boardSide = (box.maxHeight - tb - _stripHeight)
+                  final boardSide = (box.maxHeight - tb - stripH)
                       .clamp(0.0, box.maxWidth)
                       .toDouble();
                   final spare = box.maxWidth - boardSide;
@@ -910,7 +1027,7 @@ class _BoardScreenState extends State<BoardScreen> {
                       touch &&
                       !searchBeside &&
                       _showSearch &&
-                      box.maxHeight - tb - _stripHeight - box.maxWidth >=
+                      box.maxHeight - tb - stripH - box.maxWidth >=
                           _minSearchHeight;
                   final searchInline = searchBeside || searchBelow;
                   final boardArea = searchBeside

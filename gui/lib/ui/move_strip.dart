@@ -19,6 +19,11 @@ class MoveStrip extends StatefulWidget {
   /// cạnh nước đi: ván thắng bằng số lần chiếu thì thấy ngay nước nào chiếu.
   final List<int>? checks;
 
+  /// Ván của gói "thế thiên tài": số nửa nước `p` -> nhãn (`!!` hoặc `!`) của thế sau `p` nửa nước, tức thế TRƯỚC nước thứ p+1.
+  /// Ô của nước đó (ô thứ p, đếm từ 0) có viền màu: vàng `!!`, xanh `!`; bấm vào ô thì bàn hiện thế sau nước đó như mọi ô khác
+  /// (muốn xem đúng thế có dấu hiệu: bấm ô liền trước, hoặc dùng nút nhảy tới dấu hiệu của màn xem ván).
+  final Map<int, String>? marks;
+
   final ValueChanged<int> onSelect;
   final VoidCallback onFirst;
   final VoidCallback onPrev;
@@ -31,6 +36,7 @@ class MoveStrip extends StatefulWidget {
     required this.shownPly,
     required this.live,
     this.checks,
+    this.marks,
     required this.onSelect,
     required this.onFirst,
     required this.onPrev,
@@ -145,6 +151,10 @@ class _MoveStripState extends State<MoveStrip> {
                       final label = white
                           ? '${i ~/ 2 + 1}. ${widget.moves[i]}$chk'
                           : '${widget.moves[i]}$chk';
+                      final mark = widget.marks?[i];
+                      final markColor = mark == null
+                          ? null
+                          : (mark == '!!' ? const Color(0xFFFFD54F) : const Color(0xFF4DD0E1));
                       return InkWell(
                         canRequestFocus: false,
                         onTap: () => widget.onSelect(i + 1),
@@ -163,6 +173,7 @@ class _MoveStripState extends State<MoveStrip> {
                                       ? const Color(0xFF34322F)
                                       : const Color(0xFF2C2A27)),
                             borderRadius: BorderRadius.circular(4),
+                            border: markColor == null ? null : Border.all(color: markColor, width: 2),
                           ),
                           child: FittedBox(
                             fit: BoxFit.scaleDown,

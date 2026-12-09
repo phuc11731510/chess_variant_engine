@@ -403,3 +403,18 @@ adb install -r build\app\outputs\flutter-apk\app-gui-release.apk
   trên GPU); engine Android ở `custom_engine/build-android`, các .so lấy từ jniLibs và gói LiteRT.
 - **Bẫy**: Gradle có lúc không gộp `libapp.so` mới vào APK (giao diện vẫn là bản cũ dù build "thành công"): xoá
   `build/app/intermediates/{merged_jni_libs,merged_native_libs,stripped_native_libs}/guiRelease` rồi build lại.
+
+## 10. Thế thiên tài trong app xem ván (2026-12-09)
+
+Cửa sổ Termux `fz` → `b` (xem `custom_engine/HUONG_DAN_TERMUX.md` mục 9.3) lưu các **ván có thế `!!` (nước thiên tài) / `!` (nước hay)** thành gói
+`Download/FairyZero/thien_tai/goi/tt_<run>_<offset>.zip`. App xem ván (`vn.fairyzero.xem`) có thêm thẻ **Thế thiên tài** ở màn hình đầu (chỉ hiện khi đã có gói); xem ván của vòng lặp fz và tải về như cũ, không đổi.
+
+- **Xem cả ván, có dấu hiệu:** mở một ván thì app tới thẳng thế có dấu hiệu đầu tiên. Thanh nước đi có **viền vàng (`!!`) hoặc xanh (`!`)** ở nước đi từ thế đó; thanh dấu hiệu phía trên nói rõ
+  nước nào được gắn (ô đi / đến của nó được tô trên bàn), nước tìm nông và prior thô chọn nước nào, prior thô của nước đó, và hơn nước đối thủ bao nhiêu Elo. Nút ⏮ / ⏭ (phím **M** / **Shift+M**) nhảy giữa các thế có dấu hiệu.
+  Nước thiên tài là nước tìm sâu (8000 lượt) chọn, **không nhất thiết là nước ván đã đi**; vì thế bàn tô nước đó, còn quân cờ vẫn đi tiếp theo ván.
+- **Bảng chọn ván:** mỗi ván hiện số thế `!!×n` / `!×n`, có bộ lọc "Có thế !!" và cách sắp "Nhiều thế !! / ! nhất". Số ván là `<tháng><ngày>-<số thứ tự của lần chạy>` (vd `1209-7`).
+- **Màn quản lý** (bấm thẻ): danh sách gói, mở rộng từng gói để xem từng ván, **Xem tất cả / Xem các gói đã chọn / Xem cả gói**, **Gom** các gói đã chọn thành MỘT gói, **Xoá** gói, xoá từng ván.
+  - **Gom ảnh hưởng tới tệp thật:** gói mới `tt_gop_<giờ>.zip` được ghi (chép nguyên byte từng ván, ván trùng giữ một bản, dấu hiệu hợp lại), **đọc lại kiểm đủ ván**, rồi mới xoá các gói cũ khỏi bộ nhớ; gói hỏng / có tệp lạ được để nguyên. Hỏi lại trước khi làm.
+  - **Xoá** ván / gói ghi mã ván vào `thien_tai/da_xoa.txt` (cửa sổ Termux không lưu lại ván đó nữa). Xoá ván cuối cùng của gói thì gói bị xoá. Xoá hẳn, không khôi phục được; luôn hỏi lại.
+- Mã: `lib/data/thien_tai.dart` (đọc gói, gom, xoá, dấu hiệu theo ván), `lib/ui/thien_tai_screen.dart` (màn quản lý), `lib/ui/android_home.dart` (thẻ + mở), `lib/main.dart` (thanh dấu hiệu, tô nước).
+  Kiểm: `test/thien_tai_test.dart`, `test/thien_tai_xem_test.dart`, mẫu gói do Python tạo `test/fixtures/thien_tai/`.
