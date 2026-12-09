@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../config/launch_config.dart';
 import '../domain/board_state.dart';
+import '../domain/advantage.dart';
 import '../domain/captured.dart';
 import '../domain/chon_nuoc.dart';
 import '../domain/search_record.dart';
@@ -73,6 +74,7 @@ class _PhanTichScreenState extends State<PhanTichScreen> {
   Future<void> _boardQueue = Future.value();
   final Map<String, ({String fen, List<String> legal, CapturedTally captured})> _posCache = {};
   CapturedTally _tally = CapturedTally.empty;
+  Advantage? _advantage;
   BoardState? _board;
   Set<int> _lastMove = const {};
   final ChonNuoc _chon = ChonNuoc();
@@ -177,6 +179,7 @@ class _PhanTichScreenState extends State<PhanTichScreen> {
         _board = BoardState.fromFen(p!.fen);
         _chon.reset(_board!, p.legal);
         _tally = p.captured;
+        _advantage = Advantage.fromFen(p.fen);
         _readyKey = key;
         _lastMove = mv == null ? const {} : {mv.from.flat, mv.to.flat};
       });
@@ -362,7 +365,7 @@ class _PhanTichScreenState extends State<PhanTichScreen> {
         Widget captured() => FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.topLeft,
-              child: CapturedPanel(tally: _tally),
+              child: CapturedPanel(tally: _tally, advantage: _advantage),
             );
         if (wide) {
           return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [

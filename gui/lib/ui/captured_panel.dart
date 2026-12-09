@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../domain/advantage.dart';
 import '../domain/captured.dart';
 import 'piece_assets.dart';
 
@@ -12,7 +13,10 @@ class CapturedPanel extends StatelessWidget {
   final CapturedTally tally;
   final bool flipped;
   final double icon;
-  const CapturedPanel({super.key, required this.tally, this.flipped = false, this.icon = 26});
+
+  /// Lợi thế ước lượng của thế đang hiện (hai dòng dưới hai hàng quân bị ăn); null = không hiện.
+  final Advantage? advantage;
+  const CapturedPanel({super.key, required this.tally, this.flipped = false, this.icon = 26, this.advantage});
 
   /// Thứ tự cột: quân mạnh trước, Tốt sau cùng (Hoàng gia không bao giờ bị ăn nên không có cột).
   static const columns = ['q', 'r', 'm', 'v', 'c', 'g', 'b', 'n', 'y', 's', 'p'];
@@ -22,7 +26,15 @@ class CapturedPanel extends StatelessWidget {
 
   /// Bề rộng / cao tự nhiên của bảng với cỡ biểu tượng [icon].
   static double widthFor(double icon) => _labelWidth + columns.length * (icon + 6);
-  static double heightFor(double icon) => 2 * (icon + 6) + 8;
+  static double heightFor(double icon, {bool withAdvantage = false}) => 2 * (icon + 6) + 8 + (withAdvantage ? 2 * 16.0 : 0);
+
+  /// "Trắng hơn 3,2 Tốt (q +0,43)" / "Đen hơn 1,1 Tốt (q −0,15)" / "cân bằng (q 0,00)". [pawns] > 0 là Trắng hơn.
+  static String describe(double pawns, double score) {
+    String num(double v, int d) => v.abs().toStringAsFixed(d).replaceAll('.', ',');
+    final q = score.abs() < 0.005 ? '0,00' : '${score > 0 ? '+' : '−'}${num(score, 2)}';
+    if (pawns.abs() < 0.05) return 'cân bằng (q $q)';
+    return '${pawns > 0 ? 'Trắng' : 'Đen'} hơn ${num(pawns, 1)} Tốt (q $q)';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -34,7 +46,26 @@ class CapturedPanel extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: [for (final white in rows) _row(white)],
+        children: [
+          for (final white in rows) _row(white),
+          if (advantage != null) ...[
+            _advRow('Vật chất', describe(advantage!.materialPawns, advantage!.materialScore), 'loi_the_vat_chat'),
+            _advRow('+ chiếu', describe(advantage!.withChecksPawns, advantage!.withChecksScore), 'loi_the_chieu'),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _advRow(String label, String text, String key) {
+    return SizedBox(
+      height: 16,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(width: _labelWidth, child: Text(label, style: const TextStyle(color: Color(0xFF26231F), fontSize: 11))),
+          Text(text, key: ValueKey(key), style: const TextStyle(color: Color(0xFF14110E), fontSize: 11, fontWeight: FontWeight.bold)),
+        ],
       ),
     );
   }

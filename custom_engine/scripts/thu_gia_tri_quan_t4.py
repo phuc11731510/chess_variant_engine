@@ -9,7 +9,7 @@ Voi moi the (goc nhin BEN DI = "ta"):
 Mo hinh (chu du an 2026-12-03): y = sum_i b_i d_i + g (c_dich^p - c_ta^p) + sai so   -- KHONG he so tu do, so mu p la AN SO
 (b, g, p cung duoc uoc luong). Kem ban CU de so tren cung du lieu / mang: y = b0 + sum b_i d_i + g (c_dich^0,8 - c_ta^0,8) (25/11, gen100).
 Sai so chuan: bootstrap 500 lan theo 200 khoi lien tiep ~ 20 van (p duoc tim lai moi lan).
-Chay: python3 ~/chay_t4_thu.py thu_gia_tri_quan_t4.py --can-phut 30 --timeout 2400 --tep <gtq_dl.tar>:/content/gtq_dl.tar"""
+Chay: python3 ~/chay_t4_thu.py thu_gia_tri_quan_t4.py --can-phut 30 --timeout 2400 --tep <gtq_dl.tar>:/content/gtq_dl.tar  (10/12: GEN 710, ban cu chi chay khi GTQ_CU=1)"""
 import os
 import subprocess
 import sys
@@ -17,7 +17,7 @@ import time
 
 import numpy as np
 
-GEN = 436
+GEN = 710
 REPO = "https://github.com/phuc11731510/chess_variant_engine"
 REL_NN = REPO + "/releases/download/NN_Model"
 C = "/content"
@@ -188,8 +188,14 @@ def main():
     moi = hq.khop(p=None, b0=False)
     bao_cao(f"MOI, mang gen{GEN}: khong b0, so mu p la an so", hq, moi, False)
     log("ban moi xong")
-    cu = hq.khop(p=0.8, b0=True)
-    bao_cao(f"CU, mang gen{GEN}: co b0, so mu co dinh 0,8", hq, cu, True)
+    import json
+    nd = len(LOAI)
+    print("KETQUA_JSON " + json.dumps({"gen": GEN, "n_the": int(hq.n.sum()), "n_van": int(ds.num_games), "r2": float(moi["r2"]), "p": float(moi["p"]),
+        "p_sai_so": float(moi["ps"].std()), "g_mu": float(moi["beta"][nd]), "b": {c: float(moi["beta"][j]) for j, c in enumerate(LOAI)},
+        "b_sai_so": {c: float(moi["bs"][:, j].std()) for j, c in enumerate(LOAI)}, "q_tb_abs": float(np.abs(QN).mean())}), flush=True)
+    if os.environ.get("GTQ_CU") == "1":
+        cu = hq.khop(p=0.8, b0=True)
+        bao_cao(f"CU, mang gen{GEN}: co b0, so mu co dinh 0,8", hq, cu, True)
     tong = hq.gop()
     print("\nR^2 cua ban MOI (khong b0) khi ep so mu: " + "  ".join(f"p={q:g}: {hq.giai(tong, q, False)[2]:.4f}" for q in (0.2, 0.5, 0.8, 1.0, 1.5, 2.0, 3.0)))
     log("xong")
