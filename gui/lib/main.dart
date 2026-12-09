@@ -9,6 +9,7 @@ import 'config/replay_library.dart';
 import 'config/replay_loader.dart';
 import 'data/generation_cache.dart';
 import 'data/thien_tai.dart';
+import 'domain/advantage.dart';
 import 'domain/captured.dart';
 import 'domain/game_controller.dart';
 import 'engine/engine_service.dart';
@@ -545,6 +546,12 @@ class _BoardScreenState extends State<BoardScreen> {
   int _tallyPly = -1;
   String? _tallyFen, _tallyFirst;
 
+  /// Lợi thế ước lượng (vật chất; vật chất + chiếu) của thế đang hiện, tính từ FEN của nó.
+  Advantage? _advantageNow() {
+    final n = controller.shownPly, fens = controller.fens;
+    return n < fens.length ? Advantage.fromFen(fens[n]) : null;
+  }
+
   CapturedTally _capturedTally() {
     final n = controller.shownPly, fens = controller.fens;
     final shown = n < fens.length ? fens[n] : null;
@@ -565,7 +572,7 @@ class _BoardScreenState extends State<BoardScreen> {
       padding: const EdgeInsets.only(right: 6, bottom: 4),
       child: FittedBox(
         fit: BoxFit.scaleDown,
-        child: CapturedPanel(tally: _capturedTally(), flipped: !widget.config.humanPlaysWhite),
+        child: CapturedPanel(tally: _capturedTally(), flipped: !widget.config.humanPlaysWhite, advantage: _advantageNow()),
       ),
     );
     if (sideBySide) {
