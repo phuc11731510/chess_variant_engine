@@ -94,7 +94,15 @@ class _PhanTichScreenState extends State<PhanTichScreen> {
     super.dispose();
   }
 
+  /// [fresh] = "Tìm mới": tìm ở đúng thế ĐANG HIỆN trên bàn. Đang đi sâu trong cây (đường [_path]) thì thế đang hiện chưa phải gốc
+  /// của cây, nên gộp đường đó vào đường nước thử để nó thành gốc mới; không thì engine sẽ tìm lại ở gốc cũ và kéo người xem về đó.
+  /// "Tìm thêm" (không [fresh]) cộng lượt vào cùng cây, ở gốc của nó.
   Future<void> _search({required bool fresh}) async {
+    if (fresh && _path.isNotEmpty) {
+      _line = [..._line, ..._path];
+      _path = [];
+      _node = null;
+    }
     setState(() {
       _busy = true;
       _error = null;
