@@ -147,6 +147,23 @@ void main() {
     expect(find.textContaining('Chưa có cây cho thế này'), findsOneWidget, reason: 'cây engine đang giữ là của thế khác');
   });
 
+  testWidgets('Tìm mới khi đang đi sâu trong cây: tìm ở đúng thế đang hiện, không quay về gốc cũ', (tester) async {
+    final pt = await _mo(tester);
+    await _di(tester, 2, 1, 3, 1); // b3b4
+    await tester.tap(find.text('Tìm mới'));
+    await tester.pumpAndSettle();
+    await _di(tester, 7, 1, 6, 1); // b8b7: nút có 500 lượt -> đi xuống cây
+    expect(find.textContaining('Nút: N 500'), findsOneWidget);
+    await _di(tester, 2, 1, 3, 1); // Trắng đi b3b4: là nút con có 90 lượt của cây giả -> đi tiếp xuống cây
+    expect(find.widgetWithText(ActionChip, 'b3b4'), findsNWidgets(2), reason: 'một chip ở đường nước thử, một chip ở đường đi sâu trong cây');
+    await tester.tap(find.text('Tìm mới'));
+    await tester.pumpAndSettle();
+    expect(pt.calls.last, ['b3b4', 'b8b7', 'b3b4'], reason: 'thế đang hiện = sau cả đường đi sâu trong cây');
+    expect(find.textContaining('Nút: N 800'), findsOneWidget, reason: 'cây mới có gốc ở thế vừa tìm');
+    // đường nước thử giờ gồm cả các nước đã đi sâu
+    expect(find.widgetWithText(ActionChip, 'b8b7'), findsOneWidget);
+  });
+
   testWidgets('bật "Tự tìm sau mỗi nước tôi đi": đi một nước là tìm luôn ở thế mới', (tester) async {
     final pt = await _mo(tester);
     await tester.tap(find.text('Tự tìm sau mỗi nước tôi đi'));
