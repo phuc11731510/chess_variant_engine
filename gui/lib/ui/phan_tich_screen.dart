@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../config/launch_config.dart';
 import '../domain/board_state.dart';
+import '../domain/captured.dart';
 import '../domain/chon_nuoc.dart';
 import '../domain/search_record.dart';
 import '../domain/uci_move.dart';
@@ -11,6 +12,7 @@ import '../engine/engine_service.dart';
 import '../engine/native_ffi_engine.dart';
 import '../engine/phan_tich.dart';
 import 'board_view.dart';
+import 'captured_panel.dart';
 
 /// Màn "Phân tích": chạy MCTS độc lập ở một thế (thế sau [moves] tính từ [startFen]) bằng mạng của [pt], rồi đi xuống
 /// cây tìm kiếm để xem lượt thăm chia vào đâu. Cây còn nguyên tới khi tìm thế khác; "Tìm thêm" cộng lượt vào cùng cây.
@@ -69,7 +71,8 @@ class _PhanTichScreenState extends State<PhanTichScreen> {
   /// Engine chỉ luật cờ để dựng FEN + nước hợp lệ của thế đang xem (engine phân tích đang giữ cây, không đặt thế khác lên nó được).
   EngineService? _rules;
   Future<void> _boardQueue = Future.value();
-  final Map<String, ({String fen, List<String> legal})> _posCache = {};
+  final Map<String, ({String fen, List<String> legal, CapturedTally captured})> _posCache = {};
+  CapturedTally _tally = CapturedTally.empty;
   BoardState? _board;
   Set<int> _lastMove = const {};
   final ChonNuoc _chon = ChonNuoc();
@@ -159,10 +162,12 @@ class _PhanTichScreenState extends State<PhanTichScreen> {
             NativeFfiEngine(const LaunchConfig(enginePath: ''), rulesOnly: true, ruleSet: widget.pt.ruleSet);
         await r.start();
         await r.newGame(fen: widget.startFen);
+        final fens = [await r.currentFen()]; // FEN sau từng nửa nước: để đếm quân đã bị ăn
         for (final m in [...widget.moves, ..._line, ..._path]) {
           await r.applyMove(m);
+          fens.add(await r.currentFen());
         }
-        p = (fen: await r.currentFen(), legal: await r.legalMoves());
+        p = (fen: fens.last, legal: await r.legalMoves(), captured: CapturedTally.fromFens(fens));
         _posCache[key] = p;
       }
       if (!mounted || key != _posKey) return;
@@ -171,6 +176,7 @@ class _PhanTichScreenState extends State<PhanTichScreen> {
       setState(() {
         _board = BoardState.fromFen(p!.fen);
         _chon.reset(_board!, p.legal);
+        _tally = p.captured;
         _readyKey = key;
         _lastMove = mv == null ? const {} : {mv.from.flat, mv.to.flat};
       });
@@ -352,14 +358,41 @@ class _PhanTichScreenState extends State<PhanTichScreen> {
                 style: const TextStyle(color: Colors.white54)),
           ],
         );
+        // Quân đã bị ăn: chỗ trống cạnh bàn (màn hình rộng), ngay dưới bàn (màn hình dọc hẹp), hoặc đầu bảng bên phải (màn hình ngang).
+        Widget captured() => FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.topLeft,
+              child: CapturedPanel(tally: _tally),
+            );
         if (wide) {
           return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Padding(padding: const EdgeInsets.all(12), child: board),
+            Expanded(
+              child: Column(children: [
+                Padding(padding: const EdgeInsets.fromLTRB(12, 12, 12, 0), child: Align(alignment: Alignment.centerLeft, child: captured())),
+                Expanded(child: panel),
+              ]),
+            ),
+          ]);
+        }
+        final beside = c.maxWidth - boardSide - 24 >= CapturedPanel.widthFor(26) * 0.8;
+        if (beside) {
+          // Bàn lệch trái, quân bị ăn ở khoảng trống bên phải bàn.
+          return Column(children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                board,
+                const SizedBox(width: 10),
+                Expanded(child: captured()),
+              ]),
+            ),
             Expanded(child: panel),
           ]);
         }
         return Column(children: [
           Padding(padding: const EdgeInsets.only(top: 12), child: Center(child: board)),
+          Padding(padding: const EdgeInsets.fromLTRB(12, 4, 12, 0), child: Align(alignment: Alignment.centerLeft, child: captured())),
           Expanded(child: panel),
         ]);
       }),

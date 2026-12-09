@@ -9,6 +9,7 @@ import 'config/replay_library.dart';
 import 'config/replay_loader.dart';
 import 'data/generation_cache.dart';
 import 'data/thien_tai.dart';
+import 'domain/captured.dart';
 import 'domain/game_controller.dart';
 import 'engine/engine_service.dart';
 import 'engine/uci_process_engine.dart';
@@ -16,6 +17,7 @@ import 'engine/native_ffi_engine.dart';
 import 'platform/mobile_paths.dart';
 import 'ui/android_home.dart';
 import 'ui/board_view.dart';
+import 'ui/captured_panel.dart';
 import 'ui/desktop_home.dart';
 import 'ui/game_picker.dart';
 import 'ui/move_strip.dart';
@@ -183,6 +185,11 @@ class _BoardScreenState extends State<BoardScreen> {
   /// Màn hình dọc (cảm ứng): bàn rộng hết bề ngang; phần cao còn lại phía dưới bàn (sau thanh nước đi) từ mức này
   /// trở lên thì đặt bảng tìm kiếm ở đó thay vì ngăn kéo.
   static const _minSearchHeight = 170.0;
+
+  /// Khu quân bị ăn cao chừng này; đặt dưới bảng tìm kiếm khi bảng còn nhiều chỗ, còn chỗ ít (màn hình dọc) thì đặt BÊN PHẢI bảng
+  /// nếu đủ rộng ([_capturedBesideWidth]) để không lấy bớt chiều cao của bảng thống kê.
+  static const _capturedHeight = 2 * (26 + 6) + 16.0;
+  static const _capturedBesideWidth = 740.0;
   static const _maxSearchWidth = 520.0;
 
   /// Prior thô / phân tích bằng mạng của Kho mạng (chỉ khi xem lại ván trên Android).
@@ -528,6 +535,51 @@ class _BoardScreenState extends State<BoardScreen> {
     );
   }
 
+  // Quân bị ăn tới thế đang hiện: tính lại chỉ khi đổi thế / đổi ván (so FEN từng nửa nước, rẻ nhưng không cần làm mỗi khung hình).
+  CapturedTally _tally = CapturedTally.empty;
+  int _tallyPly = -1;
+  String? _tallyFen, _tallyFirst;
+
+  CapturedTally _capturedTally() {
+    final n = controller.shownPly, fens = controller.fens;
+    final shown = n < fens.length ? fens[n] : null;
+    final first = fens.isEmpty ? null : fens.first;
+    if (n != _tallyPly || shown != _tallyFen || first != _tallyFirst) {
+      _tally = CapturedTally.fromFens(fens, upTo: n);
+      _tallyPly = n;
+      _tallyFen = shown;
+      _tallyFirst = first;
+    }
+    return _tally;
+  }
+
+  /// Bảng tìm kiếm cùng quân đã bị ăn của hai bên. [sideBySide]: quân bị ăn ở góc dưới bên phải, cạnh bảng (bảng giữ nguyên
+  /// chiều cao); không thì nằm dưới bảng.
+  Widget _searchArea({bool sideBySide = false}) {
+    final captured = Padding(
+      padding: const EdgeInsets.only(right: 6, bottom: 4),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: CapturedPanel(tally: _capturedTally(), flipped: !widget.config.humanPlaysWhite),
+      ),
+    );
+    if (sideBySide) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: _searchPanel()),
+          Align(alignment: Alignment.bottomRight, child: captured),
+        ],
+      );
+    }
+    return Column(
+      children: [
+        Expanded(child: _searchPanel()),
+        Align(alignment: Alignment.centerRight, child: captured),
+      ],
+    );
+  }
+
   Widget _searchPanel() {
     final ply = controller.shownPly;
     final pt = _pt;
@@ -794,7 +846,7 @@ class _BoardScreenState extends State<BoardScreen> {
               child: SafeArea(
                 child: ListenableBuilder(
                   listenable: controller,
-                  builder: (context, _) => _searchPanel(),
+                  builder: (context, _) => _searchArea(),
                 ),
               ),
             )
@@ -1021,18 +1073,19 @@ class _BoardScreenState extends State<BoardScreen> {
                   final searchBeside =
                       _showSearch && searchW >= _minSearchWidth;
                   // Màn hình dọc: bàn vuông rộng hết bề ngang, bảng tìm kiếm ở khoảng trống phía dưới bàn.
+                  final capturedBeside = box.maxWidth >= _capturedBesideWidth;
                   final searchBelow =
                       touch &&
                       !searchBeside &&
                       _showSearch &&
                       box.maxHeight - tb - stripH - box.maxWidth >=
-                          _minSearchHeight;
+                          _minSearchHeight + (capturedBeside ? 0 : _capturedHeight);
                   final searchInline = searchBeside || searchBelow;
                   final boardArea = searchBeside
                       ? Row(
                           children: [
                             Expanded(child: stack),
-                            SizedBox(width: searchW, child: _searchPanel()),
+                            SizedBox(width: searchW, child: _searchArea()),
                           ],
                         )
                       : stack;
@@ -1041,7 +1094,7 @@ class _BoardScreenState extends State<BoardScreen> {
                           children: [
                             SizedBox(height: box.maxWidth, child: stack),
                             strip,
-                            Expanded(child: _searchPanel()),
+                            Expanded(child: _searchArea(sideBySide: capturedBeside)),
                           ],
                         )
                       : Column(children: [Expanded(child: boardArea), strip]);
