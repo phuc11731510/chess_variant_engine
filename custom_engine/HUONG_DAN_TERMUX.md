@@ -999,6 +999,20 @@ ba lần (prior thô = tìm 1 nút, tìm nông, tìm sâu) để đánh dấu th
 - **Binary engine:** cửa sổ này hỏi mạng bằng engine UCI (`--uci-nn`: `nneval policy` + `go nodes` + `RootStats`), nên cần binary `custom_engine` dựng từ mã **từ 2026-11-27**
   (`nneval policy`; `--uci-nn` chạy mạng `.fzw` bằng fzcuda có từ 2026-11-25). Binary Release dựng 2026-11-24 **chưa đủ**: ô 04t kiểm trước khi sinh ván và thoát mã 4 với dòng
   "engine không dùng được", cửa sổ dừng ngay (không thử lại vô ích). Dựng bản mới bằng `bien_dich_linux_cuda.bat` (Docker) rồi đưa lên Release là việc của chủ dự án.
+- **Tốc độ đo trên T4 thật (2026-12-09, mạng gen687, binary dựng từ HEAD 9d7c00e):** chỉ có **một ô 04t chạy trên máy**, gồm một tiến trình sinh ván và `LUONG` tiến trình engine quét
+  (ô 04t, dòng `LUONG`, mặc định **3**). Mỗi thế quét tốn khoảng 8.200 lượt thăm (1 + 200 + 8000), nên `thế/giây × 8000` ≈ lượt thăm/giây:
+
+  | Cài đặt | Số tiến trình quét | Thế quét/giây | Lượt thăm/giây (xấp xỉ) | GPU bận | RAM máy |
+  |---|---|---|---|---|---|
+  | G3 (200:200, không PCR) | 3 | 2,05 | 16.400 | 84% | 8,3 GB |
+  | G5 (200:8000, PCR 25%) | 3 | 1,65 | 13.200 | 86% | 8,4 GB |
+  | G3 | 4 | 2,15 | 17.200 | 89% | 9,5 GB |
+
+  So với ô 04l (sinh dữ liệu huấn luyện) cùng máy, cùng binary: 16.700 nps (binary mới) / 18.100 nps (binary Release cũ), tức là quét thế đạt cỡ 90–100% tốc độ sinh dữ liệu.
+  GPU đã bận 84–89% nên thêm tiến trình quét chỉ tăng ~5% mà tốn thêm ~1,1 GB RAM; mặc định giữ 3. G5 chậm hơn G3 vì các nước 8000 lượt trong lúc chơi tranh GPU với việc quét.
+  Một ô 04t chạy 420 giây (một ô thường chạy hàng giờ) cho 7 ván (G3) với 42 dấu hiệu (17 `!!`, 25 `!`), nên (ngoại suy tuyến tính, chưa đo một giờ liền) một giờ T4 ra cỡ 60 ván / 360 dấu hiệu.
+- **Mã thoát của ô:** `04t_thien_tai.py` kết thúc bằng `os._exit(mã)` chứ không `sys.exit(mã)`, vì IPython coi mọi `SystemExit` là lỗi và trả mã 1; nếu không, vỏ báo ô
+  (`fz_may.py` ghi mã vào `<ô>.rc`) luôn thấy "lỗi" kể cả khi quét xong thật (đã gặp trên T4: xong thật vẫn ra `rc 1`).
 - **Xin máy** đúng nguyên tắc nhiều cửa sổ của vòng lặp (khoá chọn chung `.khoa_chon`, lịch xin chung `.xin_sau`, bỏ qua tài khoản đang dùng ở cửa sổ khác, chụp hạn mức trước khi trả máy).
   Dấu hiệu của cửa sổ này là `tt_w_<pid>` / `tt_may_<tk>` và phiên Colab tên `fztt` nên vòng lặp không nhầm nó với máy của mình.
 - **Kết quả:** cứ ~45 giây cửa sổ tải về các ván **có thế `!!` / `!`** (cả ván, kèm dấu hiệu: ở nửa nước nào, nước nào) thành các **gói bất biến**
@@ -1007,7 +1021,7 @@ ba lần (prior thô = tìm 1 nút, tìm nông, tìm sâu) để đánh dấu th
 - **Dừng:** Ctrl+C → **d** = dừng mềm (ô dừng ngay sau thế đang quét, tải nốt, trả máy), **q** = thoát ngay (máy vẫn chạy, mở lại `b` để nhận lại), Enter = tiếp tục.
 - **Xoá ván trong app** ghi mã ván vào `thien_tai/da_xoa.txt` (mỗi dòng một mã); cửa sổ Termux đọc tệp này và **không lưu lại** các ván đó.
 - **Xem trong app** FairyZero xem ván (`vn.fairyzero.xem`): thẻ **Thế thiên tài** ở màn hình đầu; xem `gui/HUONG_DAN_GUI.md` mục 10.
-- **Kiểm:** `python/test_thien_tai.py` (90), `test_thien_tai_sinh.py` (37), `test_fz_thien_tai.py` (53), `test_fz_thien_tai.sh` (74; cần bash, chạy trong WSL), `gui/test/thien_tai_*.dart`.
+- **Kiểm:** `python/test_thien_tai.py` (93), `test_thien_tai_sinh.py` (38), `test_fz_thien_tai.py` (53), `test_fz_thien_tai.sh` (74; cần bash, chạy trong WSL), `gui/test/thien_tai_*.dart`.
 
 ## 10. Giữ Termux sống khi tắt màn hình
 

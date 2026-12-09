@@ -24,12 +24,15 @@ import threading
 import time
 
 BRANCH = "luat-moi"
-GEN = 684
+GEN = 687   # mang Release con ton tai (vong lap xoa dan mang cu: 684 da bi go sau lan do dau)
 C = "/content"
 E = f"{C}/chess_variant_engine/custom_engine"
 LOGD = f"{C}/fz_log"
 T0 = time.time()
-SECS = int(os.environ.get("TT_SECS", "200"))
+SECS = 200
+THAM_CHIEU = False    # True: do them nps cua o 04l (Release roi binary moi) truoc khi quet; False: chi chep binary moi
+# (ten, che do, luong, giay, so luot loc (nong, sau)); lan do 2026-12-09 (moi lan 200 giay, luong 1/2/3, G5, 100:3000:40) xem Walkthrough
+KE_HOACH = [("f_g3_l3", "G3", 3, 420, (200, 8000)), ("g_g5_l3", "G5", 3, 420, (200, 8000)), ("h_g3_l4", "G3", 4, 300, (200, 8000))]
 KQ = []
 MAU = []
 
@@ -192,12 +195,12 @@ def tham_chieu(run):
 
 print("\n##### B. THAM CHIEU: o 04l (sinh du lieu huan luyen) mot minh", flush=True)
 print("   binary Release:", sh(f"sha256sum {EXE} | cut -c1-8")[1].strip(), flush=True)
-nps_ref = tham_chieu("ref")
+nps_ref = tham_chieu("ref") if THAM_CHIEU else None
 if os.path.exists(NEW):
     shutil.copy(NEW, EXE)
     os.chmod(EXE, 0o755)
     print("   binary MOI (dung cho scan va tham chieu thu hai):", sh(f"sha256sum {EXE} | cut -c1-8")[1].strip(), flush=True)
-    nps_ref2 = tham_chieu("ref2")
+    nps_ref2 = tham_chieu("ref2") if THAM_CHIEU else None
 else:
     nps_ref2 = None
 
@@ -249,14 +252,8 @@ def chay_04t(ten, che_do, luong, so_van=16, secs=SECS, loc=(200, 8000)):
     return row
 
 
-chay_04t("a_g3_l2", "G3", 2)
-chay_04t("b_g3_l1", "G3", 1)
-chay_04t("c_g3_l3", "G3", 3)
-best = max((r for r in BANG if r["toc_the_s"]), key=lambda r: r["toc_the_s"], default=None)
-bl = best["luong"] if best else 2
-log("   luong tot nhat (G3):", bl)
-chay_04t("d_g5", "G5", bl)
-chay_04t("e_100_3000_40", "100:3000:40", bl, loc=(100, 3000))
+for _ten, _cd, _lg, _gi, _loc in KE_HOACH:
+    chay_04t(_ten, _cd, _lg, secs=_gi, loc=_loc)
 
 MAU_RUN = False
 
@@ -284,7 +281,7 @@ print("\n" + "=" * 100)
 print(f"THAM CHIEU 04l (huan luyen): nps {nps_ref} (binary Release), {nps_ref2} (binary moi)")
 print(f"{'cai dat':<16}{'luong':>6}{'giay':>6}{'van':>5}{'the':>6}{'the/s':>7}{'the/h':>8}{'~luot/s':>9}{'!!':>4}{'!':>4}{'GPU%':>6}{'RAM MB':>8}{'giay/van':>9}")
 for r in BANG:
-    luot = None if r["toc_the_s"] is None else r["toc_the_s"] * (8000 if r["che_do"] != "100:3000:40" else 3000)
+    luot = None if r["toc_the_s"] is None else r["toc_the_s"] * (3000 if r["che_do"] == "100:3000:40" else 8000)
     m = r["may"] or {}
     print(f"{r['ten']:<16}{r['luong']:>6}{r['giay']:>6}{r['van']:>5}{r['the']:>6}{str(r['toc_the_s']):>7}{str(r['the_h']):>8}{str(None if luot is None else round(luot)):>9}"
           f"{sum(v for k, v in r['tim'].items() if k.endswith(':!!')):>4}{sum(v for k, v in r['tim'].items() if k.endswith(':!')):>4}"

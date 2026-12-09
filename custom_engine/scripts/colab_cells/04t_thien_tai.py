@@ -10,7 +10,7 @@ RUN = time.strftime("%m%d%H%M%S")     # ma lan chay, duy nhat tren mot may
 NET_N = GEN_CURRENT   # doi mang (gen<NET_N>.fzw / .onnx da co tren may: o 02 / python/lay_mang.py)
 CHE_DO = "G3,G5"      # bo sinh van = SO LUOT KHI CHOI: G3 (200 luot, khong PCR), G5 (PCR 75% 200 / 25% 8000) hoac nong:sau:% (vd 100:3000:40); nhieu bo cach nhau dau phay: xen ke tung dot
 SO_VAN = 16           # so van toi da moi dot (dot dau 4 van de do toc do, ve sau tu co theo thoi gian con lai)
-LUONG = 2             # so tien trinh engine quet cung luc (T4 co 2 CPU: moi luong tim kiem dung ~mot nhan)
+LUONG = 3             # so tien trinh engine quet cung luc (do T4: 1 luong 9,0k luot/s, 2 luong 12,1k, 3 luong 13,1k; moi luong ~1,1 GB RAM, T4 co 2 CPU)
 ELO_CAT = 70.44       # loai nuoc kem hon nuoc nhieu luot nhat qua chung nay Elo khi BOC nuoc (nhu 04l)
 LOC_NONG = 200       # so luot KHI LOC, tim nong (dieu kien "tim nong cung khong thay": a8k != a200) -- KHAC so luot tim nong luc choi (CHE_DO)
 LOC_SAU = 8000        # so luot KHI LOC, tim sau (nuoc thien tai = nuoc nhieu luot nhat o day)
@@ -49,4 +49,9 @@ cmd = [sys.executable, f"{E}/python/thien_tai.py", "chay", "--run", RUN, "--mang
 if co_phien_phu:
     cmd.append("--phien-phu")
 print(" ".join(cmd), flush=True)
-sys.exit(subprocess.call(cmd))
+# Ma thoat cua python/thien_tai.py (0 = xong, 4 = engine khong dung duoc, khac = loi) phai thanh ma thoat cua IPython: vo bao o (fz_may.py) ghi no vao <o>.rc,
+# cua so tren dien thoai doc de biet o xong hay loi. `sys.exit(...)` KHONG dung duoc: IPython coi moi SystemExit la loi va thoat ma 1 (do tren T4: xong that
+# van ra rc 1).
+sys.stdout.flush()
+sys.stderr.flush()
+os._exit(subprocess.call(cmd))

@@ -142,6 +142,11 @@ def main():
         except SystemExit as e:
             check(e.code == 2, f"{loi}: argparse thoat voi ma 2")
 
+    print("[7] o 04t: ma thoat cua thien_tai.py thanh ma thoat cua o (vo bao o ghi vao <o>.rc)")
+    cell = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts", "colab_cells", "04t_thien_tai.py"), encoding="utf-8").read()
+    check("os._exit(subprocess.call(cmd))" in cell and "sys.exit(subprocess" not in cell,
+          "04t thoat bang os._exit(ma): IPython coi moi sys.exit la loi va tra ma 1 (T4 that: xong that van ra rc 1)")
+
     print("\n" + "=" * 60)
     print(f"RESULT: {PASS} passed, {FAIL} failed")
     print("=" * 60)
