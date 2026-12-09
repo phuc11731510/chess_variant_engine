@@ -987,10 +987,20 @@ kéo từ Colab về như `[selfplay] k/N ... nps`, `[nhip]`, `step`) được g
 
 Một cửa sổ Termux **riêng, chạy song song với vòng lặp `v` / `w`**, không đụng tới nó: giữ một máy T4, cho **hai bên cùng một mạng** tự chơi ván, rồi hỏi **mọi thế của ván**
 ba lần (prior thô = tìm 1 nút, tìm nông, tìm sâu) để đánh dấu thế có **nước thiên tài `!!`** hoặc **nước hay `!`**. Chỉ dùng kết quả tìm kiếm của engine (không luật tay, không xếp hạng).
-Định nghĩa đầy đủ (G, ngưỡng, hai tìm kiếm so sánh) nằm ở đầu `custom_engine/python/thien_tai.py`.
+Định nghĩa đầy đủ (bốn tiêu chí, hai tìm kiếm so sánh) nằm ở đầu `custom_engine/python/thien_tai.py`.
 
-- **Mở:** menu `fz` → phím **`b`**, hoặc `fz thien_tai [G] [bộ sinh] [lọc]` (bỏ trống thì hỏi, Enter = lần chọn trước). Ba tuỳ chọn:
-  - **Ngưỡng G (Elo)** gắn nhãn, mặc định 70,44 (= hằng số loại nước sai của huấn luyện nhưng KHÔNG bắt buộc, gõ số khác tuỳ ý);
+**Định nghĩa dấu hiệu (đổi ngày 2026-12-09 từ ngưỡng Elo sang Q thực nghiệm).** Q là giá trị trung bình của một nước ở lần tìm kiếm, từ -1 đến +1, góc nhìn bên đi.
+Ở mỗi thế: `a1` = nước có prior thô cao nhất, `a200` = nước nhiều lượt nhất khi tìm nông, `a8k` = nước nhiều lượt nhất khi tìm sâu (nước "thiên tài"),
+đối thủ = nước có Q sâu cao nhất trong {nước nhiều lượt thứ hai khi tìm sâu, `a200` nếu khác `a8k`}.
+- **Chung cho `!!` và `!`:** thế có ít nhất 2 nước hợp lệ; `a8k` khác `a1`; `dq` = Q sâu(`a8k`) − Q sâu(đối thủ) ≥ **0,2**; prior(`a8k`) / prior(`a1`) ≤ **0,25**.
+- **`!!`:** đạt phần chung, thêm cả ba: `a200` khác `a8k`; `a8k` chiếm **< 25%** lượt tìm nông; Q sâu(`a8k`) − Q nông(`a200`) ≥ **0,1** (tìm nông còn mù về lợi thế).
+- **`!`:** đạt phần chung nhưng không đủ ba điều kiện thêm của `!!`. Hai cấp lồng nhau: nới số lượt tìm nông chỉ chuyển dấu hiệu giữa `!!` và `!`, không thêm thế mới.
+Lý do bỏ Elo: Elo phình ra gần |Q| = 1 (Q 0,998 so với 0,996 đã là 121 Elo nhưng chỉ hơn 0,002 Q, tức thế đã an bài), còn hiệu Q tuyến tính nên ngưỡng 0,2 có cùng nghĩa ở mọi mức thế.
+
+- **Mở:** menu `fz` → phím **`b`**, hoặc `fz thien_tai [tiêu chí] [bộ sinh] [lọc]` (bỏ trống thì hỏi, Enter = lần chọn trước). Ba tuỳ chọn:
+  - **Bốn tiêu chí** gắn nhãn, mặc định `0.2:0.25:0.25:0.1` = `dq` : tỉ lệ prior tối đa : tỉ lệ lượt nông tối đa cho `!!` : hiệu Q nông tối thiểu cho `!!`. Menu hỏi lần lượt từng số
+    (Enter giữ số trong ngoặc); gõ thẳng một chuỗi thì ô trống = mặc định, `25%` = 0,25 (chỉ cho hai tỉ lệ), dấu phẩy thập phân được, ví dụ `fz thien_tai 0,15:20%::`. Hiệu Q nông gõ −2 để bỏ điều kiện đó.
+    Khoảng hợp lệ: `dq` 0..2, hai tỉ lệ 0..1, hiệu Q nông −2..2; sai thì báo lý do và không chạy. Giá trị được nhớ cho lần sau và ghi vào mỗi ván (trường `tieu_chi`) để app biết ván quét bằng số nào;
   - **Bộ sinh ván = số lượt khi chơi:** `G3,G5` (mặc định, xen kẽ từng đợt; G3 = 200 lượt hai bên, không PCR; G5 = PCR 75% nước 200 lượt / 25% nước 8000 lượt) hoặc tự chọn
     `nông:sâu:%`, ví dụ `200:8000:25` (= G5), `100:3000:40`;
   - **Số lượt khi LỌC** `nông:sâu` (mặc định `200:8000`): KHÁC với số lượt tìm nông khi chơi; đây là hai tìm kiếm đem so sánh để chấm `!!` / `!`.

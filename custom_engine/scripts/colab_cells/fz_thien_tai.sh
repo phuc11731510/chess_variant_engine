@@ -27,7 +27,7 @@ TT_PHUT_DUOI=${TT_PHUT_DUOI:-8}   # chua lai cuoi han muc: tai not + tra may
 TT_DUNG=0                         # 1 = d: dung mem (o dung ngay sau the dang quet)
 TT_TRA=0                          # 1 = thoat bang d: truoc khi thoat tai not ket qua va TRA may (q thi giu may)
 TT_FASE=                          # xem = dang theo doi o 04t (d la dung mem); khac = dang chuan bi / xin (d thoat ngay)
-TT_NGUONG=${FZ_TT_NGUONG:-}      # nguong G (Elo) gan nhan !! / !, mac dinh 70.44 (= hang so loai nuoc sai cua huan luyen)
+TT_TIEU_CHI=${FZ_TT_TIEU_CHI:-}  # bon tieu chi gan nhan !! / ! "dq:ti_prior:ti_nong:dq_nong", mac dinh 0.2:0.25:0.25:0.1 (xem dau python/thien_tai.py)
 TT_CHE_DO=${FZ_TT_CHE_DO:-}      # bo sinh van = SO LUOT KHI CHOI: "G3,G5" (mac dinh, xen ke tung dot) hoac cac bo nong:sau:% (vd 200:8000:25 = G5, 100:3000:40)
 TT_LOC=${FZ_TT_LOC:-}            # so luot KHI LOC (khac so luot tim nong luc choi): nong:sau, mac dinh 200:8000
 TT_TUY_F=$TD/.tt_tuy_chon        # lan chon truoc (mac dinh cua lan hoi sau): moi dong khoa=gia tri
@@ -38,14 +38,14 @@ TT_IN_T=0
 tt_cu() { local v; v=$(sed -n "s/^$1=//p" "$TT_TUY_F" 2>/dev/null | tail -1); echo "${v:-$2}"; }
 tt_luu() { local t=$TT_TUY_F.tmp; { grep -v "^$1=" "$TT_TUY_F" 2>/dev/null; echo "$1=$2"; } > "$t" 2>/dev/null && mv "$t" "$TT_TUY_F"; }
 
-# Ba nhom tuy chon cua lan chay: nguong G, bo sinh van (SO LUOT KHI CHOI), so luot KHI LOC. $1 $2 $3 = tu dong lenh `fz thien_tai <G> <bo sinh> <loc>`
+# Ba nhom tuy chon cua lan chay: bon tieu chi, bo sinh van (SO LUOT KHI CHOI), so luot KHI LOC. $1 $2 $3 = tu dong lenh `fz thien_tai <tieu chi> <bo sinh> <loc>`
 # (rong = lay tu bien FZ_TT_*, khong co thi HOI neu dang o terminal, khong thi mac dinh). 1 = sai (da in ly do).
 tt_hoi_tuy_chon() {
-  local g=${1:-} sinh=${2:-} loc=${3:-} hoi=0 x n s p mg ms ml ra
-  [ -z "$g$sinh$loc$TT_NGUONG$TT_CHE_DO$TT_LOC" ] && [ -t 0 ] && hoi=1
-  g=${g:-$TT_NGUONG}; sinh=${sinh:-$TT_CHE_DO}; loc=${loc:-$TT_LOC}
+  local g=${1:-} sinh=${2:-} loc=${3:-} hoi=0 x n s p mg ms ml ra d1 d2 d3 d4 c1 c2 c3 c4
+  [ -z "$g$sinh$loc$TT_TIEU_CHI$TT_CHE_DO$TT_LOC" ] && [ -t 0 ] && hoi=1
+  g=${g:-$TT_TIEU_CHI}; sinh=${sinh:-$TT_CHE_DO}; loc=${loc:-$TT_LOC}
   if [ $hoi = 1 ]; then
-    mg=$(tt_cu nguong 70.44); ms=$(tt_cu che_do G3,G5); ml=$(tt_cu loc 200:8000)
+    mg=$(tt_cu tieu_chi 0.2:0.25:0.25:0.1); ms=$(tt_cu che_do G3,G5); ml=$(tt_cu loc 200:8000)
     echo "${M_DAM}Bộ sinh ván${M_HET} (SỐ LƯỢT KHI CHƠI -- hai bên tự chơi bằng cài đặt này, rồi mọi thế của ván được lọc):"
     echo "  Enter = $ms (nếu nhiều bộ thì chạy xen kẽ từng đợt; G3 = 200 lượt không PCR, G5 = PCR 75% 200 / 25% 8000)."
     echo "  Gõ c để tự chọn số lượt tìm nông, số lượt tìm sâu và tỉ lệ nước tìm sâu (PCR)."
@@ -60,22 +60,33 @@ tt_hoi_tuy_chon() {
     else
       sinh=$ms
     fi
-    echo "${M_DAM}Ngưỡng G${M_HET} (Elo): thế được gắn !! / ! khi nước nhiều lượt nhất ở lần tìm sâu hơn nước đối thủ ít nhất chừng này"
-    echo "  (G = E(Q của nước đó) - E(Q của nước đối thủ mạnh nhất); thấp hơn = nhiều thế hơn nhưng nhẹ hơn)."
-    read -rp "Ngưỡng G (Enter = $mg): " g || g=; g=${g:-$mg}
+    IFS=: read -r d1 d2 d3 d4 <<<"$mg"
+    echo "${M_DAM}Bốn tiêu chí gắn !! / !${M_HET} (mọi tiêu chí đều tính trên CÙNG mạng, Q là giá trị phía bên đi, từ -1 đến +1; Enter = giữ số trong ngoặc):"
+    echo "  Nước thiên tài a8k = nước nhiều lượt nhất ở lần tìm SÂU; a1 = nước có prior thô cao nhất; a200 = nước tìm NÔNG chọn; đối thủ = nước tìm sâu"
+    echo "  tốt nhất trong {nước nhiều lượt thứ hai, a200 nếu khác a8k}. Thế phải có a8k khác a1 và qua hai tiêu chí chung (1, 2) mới được gắn."
+    echo "  ${M_DAM}1. Hiệu Q sâu${M_HET}: Q(a8k) - Q(đối thủ), cùng ở lần tìm sâu, phải >= số này (0,2 = hơn 0,1 ván điểm; tuyến tính nên không phình ở thế đã an bài như Elo)."
+    read -rp "     Hiệu Q sâu tối thiểu (Enter = $d1): " c1 || c1=; c1=${c1:-$d1}
+    echo "  ${M_DAM}2. Prior thô${M_HET}: P(a8k) / P(a1) phải <= số này (mạng không thấy nước đó; có thể gõ 25%)."
+    read -rp "     Tỉ lệ prior tối đa (Enter = $d2): " c2 || c2=; c2=${c2:-$d2}
+    echo "  ${M_DAM}3. Lượt tìm nông${M_HET} (chỉ để phân biệt !! với !): lượt tìm nông của a8k / tổng lượt tìm nông phải < số này mới là !! (gõ 25% hoặc 0,25)."
+    read -rp "     Tỉ lệ lượt nông tối đa cho !! (Enter = $d3): " c3 || c3=; c3=${c3:-$d3}
+    echo "  ${M_DAM}4. Tìm nông mù${M_HET} (chỉ để phân biệt !! với !): Q sâu(a8k) - Q nông(a200) phải >= số này mới là !! (-2 = bỏ điều kiện này)."
+    read -rp "     Hiệu Q nông tối thiểu cho !! (Enter = $d4): " c4 || c4=; c4=${c4:-$d4}
+    g="$c1:$c2:$c3:$c4"
     echo "${M_DAM}Số lượt khi LỌC${M_HET} (quét mỗi thế: 1 nút, rồi tìm nông, rồi tìm sâu -- KHÁC số lượt tìm nông lúc chơi ở trên):"
     echo "  điều kiện 'tìm nông cũng không thấy nước đó' dùng số lượt LỌC nông; nước thiên tài = nước nhiều lượt nhất ở số lượt LỌC sâu."
     read -rp "Số lượt lọc nông:sâu (Enter = $ml): " loc || loc=; loc=${loc:-$ml}
   fi
-  g=${g:-70.44}; g=${g//,/.}; sinh=${sinh:-G3,G5}; loc=${loc:-200:8000}; loc=${loc// /:}
-  [[ "$g" =~ ^[0-9]+([.][0-9]+)?$ ]] || { echo "${M_DO}[!] ngưỡng G phải là số >= 0 (Elo), ví dụ 70.44 hoặc 50; nhận được: $g${M_HET}"; return 1; }
+  g=${g:-0.2:0.25:0.25:0.1}; sinh=${sinh:-G3,G5}; loc=${loc:-200:8000}; loc=${loc// /:}
+  ra=$(python ~/fz_thien_tai.py kiem_tieu_chi "$g" 2>&1) || { echo "${M_DO}[!] tiêu chí sai: $ra (cần dq:ti_prior:ti_nong:dq_nong, ví dụ 0.2:0.25:25%:0.1; ô trống = mặc định)${M_HET}"; return 1; }
+  g=$ra
   ra=$(python ~/fz_thien_tai.py kiem_sinh "$sinh" 2>&1) || { echo "${M_DO}[!] bộ sinh ván sai: $ra${M_HET}"; return 1; }
   sinh=$ra
   if ! [[ "$loc" =~ ^[0-9]+:[0-9]+$ ]] || [ $((10#${loc%%:*})) -lt 1 ] || [ $((10#${loc%%:*})) -ge $((10#${loc##*:})) ]; then
     echo "${M_DO}[!] số lượt lọc phải là nông:sâu với 1 <= nông < sâu, ví dụ 200:8000; nhận được: $loc${M_HET}"; return 1
   fi
-  TT_NGUONG=$g; TT_CHE_DO=$sinh; TT_LOC=$((10#${loc%%:*})):$((10#${loc##*:}))
-  tt_luu nguong "$TT_NGUONG"; tt_luu che_do "$TT_CHE_DO"; tt_luu loc "$TT_LOC"
+  TT_TIEU_CHI=$g; TT_CHE_DO=$sinh; TT_LOC=$((10#${loc%%:*})):$((10#${loc##*:}))
+  tt_luu tieu_chi "$TT_TIEU_CHI"; tt_luu che_do "$TT_CHE_DO"; tt_luu loc "$TT_LOC"
   return 0
 }
 
@@ -277,7 +288,7 @@ tt_lay() {
 
 # Khoi dong o 04t tren may cua cua so nay (SECS theo han muc con lai). 0 = dang chay (TT_RUN, TT_PID), 1 = loi tam, 2 = het han muc (chua tra may), 3 = mat may, 4 = q.
 tt_bat_run() {
-  local g=$1 secs o04t f out pid run ng=${TT_NGUONG:-70.44} cd=${TT_CHE_DO:-G3,G5} lc=${TT_LOC:-200:8000}
+  local g=$1 secs o04t f out pid run ng=${TT_TIEU_CHI:-0.2:0.25:0.25:0.1} cd=${TT_CHE_DO:-G3,G5} lc=${TT_LOC:-200:8000}
   secs=$(td_giay_t4)
   if [ -z "$secs" ]; then
     td_con_may || return 3
@@ -294,8 +305,8 @@ tt_bat_run() {
   f=$TD/o_$$/$(basename "$o04t")
   mkdir -p "$TD/o_$$"
   q='"'
-  sed -E "0,/^CHE_DO = .*/s//CHE_DO = $q$cd$q/; 0,/^LOC_NONG = .*/s//LOC_NONG = ${lc%%:*}/; 0,/^LOC_SAU = .*/s//LOC_SAU = ${lc##*:}/; 0,/^SECS = [0-9]+.*/s//SECS = $secs/; 0,/^RUN = .*/s//RUN = \"$run\"/; 0,/^NET_N = .*/s//NET_N = $g/; 0,/^NGUONG = .*/s//NGUONG = $ng/" "$o04t" > "$f"
-  tt_in "04t trên $(ten_tk "$TK"): mạng gen$g, mã $run, ngưỡng G ≥ $ng, sinh ván $cd, lọc $lc, chạy tối đa $((secs / 60)) phút"
+  sed -E "0,/^CHE_DO = .*/s//CHE_DO = $q$cd$q/; 0,/^LOC_NONG = .*/s//LOC_NONG = ${lc%%:*}/; 0,/^LOC_SAU = .*/s//LOC_SAU = ${lc##*:}/; 0,/^SECS = [0-9]+.*/s//SECS = $secs/; 0,/^RUN = .*/s//RUN = \"$run\"/; 0,/^NET_N = .*/s//NET_N = $g/; 0,/^TIEU_CHI = .*/s//TIEU_CHI = $q$ng$q/" "$o04t" > "$f"
+  tt_in "04t trên $(ten_tk "$TK"): mạng gen$g, mã $run, tiêu chí $ng, sinh ván $cd, lọc $lc, chạy tối đa $((secs / 60)) phút"
   out=$(khoi_dong_ssh "04_tt$run" "$f") || { td_con_may || return 3; return 1; }
   pid=$(sed -n 's/^FZ_PID=//p' <<<"$out")
   [ -n "$pid" ] || { echo "$out" | tail -3; td_con_may || return 3; return 1; }
@@ -417,13 +428,13 @@ tt_bat_dau() {
   echo
   [ -f ~/fz_thien_tai.py ] || { echo "[!] Thiếu ~/fz_thien_tai.py -- chạy: bash ~/lay_ve.sh"; return 1; }
   tt_hoi_tuy_chon "${1:-}" "${2:-}" "${3:-}" || return 1
-  echo "Lần chạy này: ngưỡng G ${M_DAM}$TT_NGUONG${M_HET} Elo · bộ sinh ván ${M_DAM}$TT_CHE_DO${M_HET} (nong:sau:%) · lọc ${M_DAM}$TT_LOC${M_HET} lượt (nông:sâu)."
-  echo "  (đổi: chạy lại b, hoặc đặt thẳng: fz thien_tai <G> <bộ sinh ván> <lọc>, ví dụ fz thien_tai 50 200:8000:25 200:8000)"
+  echo "Lần chạy này: tiêu chí ${M_DAM}$TT_TIEU_CHI${M_HET} (hiệu Q sâu : prior : lượt nông !! : hiệu Q nông !!) · bộ sinh ván ${M_DAM}$TT_CHE_DO${M_HET} (nong:sau:%) · lọc ${M_DAM}$TT_LOC${M_HET} lượt (nông:sâu)."
+  echo "  (đổi: chạy lại b, hoặc đặt thẳng: fz thien_tai <tiêu chí> <bộ sinh ván> <lọc>, ví dụ fz thien_tai 0.2:0.25:25%:0.1 200:8000:25 200:8000)"
   [ -n "$(ls "$D"/04t_*.py 2>/dev/null)" ] || { echo "[!] Thiếu ô 04t_thien_tai.py -- chạy: bash ~/lay_ve.sh"; return 1; }
   return 0
 }
 
-tt_vong() {                                  # $1 $2 $3 = nguong G, bo sinh van, so luot loc (tuy chon, rong = hoi)
+tt_vong() {                                  # $1 $2 $3 = bon tieu chi, bo sinh van, so luot loc (tuy chon, rong = hoi)
   local rc S0=$S TK0=$TK W0=$TD_W
   TD_W=$TT_W
   TD_THOAT=0; TD_LOI=0; TT_DUNG=0; TT_TRA=0; TD_CO_MAY=0; TT_NHAN_LAI=0; TT_CRASH=0; TD_TRONG_LA=0

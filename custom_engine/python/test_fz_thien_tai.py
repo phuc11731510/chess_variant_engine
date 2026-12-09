@@ -76,7 +76,7 @@ def doc_goi(t, ten):
 
 with tempfile.TemporaryDirectory() as t:
     print("[1] receiving a batch: one pack zip with the games and their marks")
-    ti = {"giai_doan": "quet", "che_do": "G3", "nguong": 70.44, "cho_quet": 4, "dang_sinh": True,
+    ti = {"giai_doan": "quet", "che_do": "G3", "tieu_chi": {"dq": 0.2, "ti_prior": 0.25, "ti_nong": 0.25, "dq_nong": 0.1}, "cho_quet": 4, "dang_sinh": True,
           "van_quet": {"G3": 40, "G5": 10}, "van_co_dau_hieu": {"G3": 2, "G5": 1},
           "thong_ke": {"the_quet": {"G3": 120, "G5": 30}, "tim_duoc": {"G3:!!": 2, "G3:!": 1, "G5:!": 1}}}
     check(ft.doc_off(t, "r") == 0, "no offset yet: 0")
@@ -89,7 +89,7 @@ with tempfile.TemporaryDirectory() as t:
     check(vans == {"r-00001": noi_dung_van("r-00001"), "r-00002": noi_dung_van("r-00002")}, "...the zip holds each game file byte for byte")
     check([b["van"] for b in dong] == ["r-00001", "r-00002"] and [len(b["dau_hieu"]) for b in dong] == [2, 1] and dong[0]["dau_hieu"][1]["ply"] == 31, "...dau_hieu.jsonl: one line per game with its marks")
     check(dong[0]["fen_dau"] == "startfen" and dong[0]["so_nuoc"] == 80 and dong[0]["ket_qua"] == "1-0", "...with the game-level fields (start FEN, number of moves, result)")
-    check("G ≥ 70.44" in r[5] and "150 thế / 50 ván (3 ván có dấu hiệu)" in r[5] and "chờ quét 4 ván" in r[5] and "đang chạy" in r[5], f"...a one-line progress text: {r[5]!r}")
+    check("ΔQ ≥ 0.2" in r[5] and "P ≤ 0.25·P1" in r[5] and "nông < 25%" in r[5] and "ΔQ nông ≥ 0.1" in r[5] and "150 thế / 50 ván (3 ván có dấu hiệu)" in r[5] and "chờ quét 4 ván" in r[5] and "đang chạy" in r[5], f"...a one-line progress text: {r[5]!r}")
     check(r[6] == 0, "...nothing skipped")
     check(not [f for f in os.listdir(os.path.join(t, "goi")) if ".tmp" in f], "...no temporary file left")
 
@@ -187,6 +187,26 @@ p = subprocess.run([sys.executable, os.path.join(CELLS, "fz_thien_tai.py"), "kie
 check(p.returncode == 0 and p.stdout.strip() == "G3,200:8000:25", f"`kiem_sinh` prints the normalised list: {p.stdout.strip()!r}")
 p = subprocess.run([sys.executable, os.path.join(CELLS, "fz_thien_tai.py"), "kiem_sinh", "G7"], capture_output=True, text=True, encoding="utf-8", env=ENV8)
 check(p.returncode == 1, "`kiem_sinh` on a bad list: exit 1")
+
+print("[9] kiem_tieu_chi / chuan_tieu_chi agree with thien_tai.doc_tieu_chi")
+for spec in ("", "0.2:0.25:25%:0.1", "0,15:20%::", "0.3", " 0.3 : 0.1 ", "::10%:-0.5", "0:1:1:-2", "2:0:0:2", "3", "-0.1", "0.2:2", "0.2:0.2:1.5", "0.2:0.2:0.2:3", "10%",
+             "0.2:0.2:0.2:0.1:5", "abc", "0.2:x", "nan"):
+    try:
+        goc = tt.chuan_tieu_chi(spec)
+    except ValueError:
+        goc = None
+    try:
+        ra = ft.chuan_tieu_chi(spec)
+    except ValueError:
+        ra = None
+    check(goc == ra, f"{spec!r}: same verdict and same normalised text ({ra})")
+p = subprocess.run([sys.executable, os.path.join(CELLS, "fz_thien_tai.py"), "kiem_tieu_chi", "0,15:20%"], capture_output=True, text=True, encoding="utf-8", env=ENV8)
+check(p.returncode == 0 and p.stdout.strip() == "0.15:0.2:0.25:0.1", f"`kiem_tieu_chi` prints the normalised criteria: {p.stdout.strip()!r}")
+p = subprocess.run([sys.executable, os.path.join(CELLS, "fz_thien_tai.py"), "kiem_tieu_chi", "7"], capture_output=True, text=True, encoding="utf-8", env=ENV8)
+check(p.returncode == 1, "`kiem_tieu_chi` on a bad value: exit 1")
+check(ft.TC_MAC_DINH == tt.TC_MAC_DINH, "the defaults of the helper equal thien_tai.TC_MAC_DINH")
+r = ft.mo_ta({"nguong": 70.44, "che_do": "G3", "thong_ke": {}})
+check("G ≥ 70.44" in r, "a run from before the change (field `nguong`) is still described")
 
 print(f"\nRESULT: {PASS} passed, {FAIL} failed")
 sys.exit(1 if FAIL else 0)

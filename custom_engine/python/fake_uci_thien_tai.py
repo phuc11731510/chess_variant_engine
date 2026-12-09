@@ -52,7 +52,7 @@ for dong in sys.stdin:
             gui("info string failed to load backend: gia lap")
             gui("nneval none")
         else:
-            gui("nneval q 0.100 d 0.200 m 30 policy m0 0.50000 m1 0.30000 m2 0.15000 m3 0.05000")
+            gui("nneval q 0.100 d 0.200 m 30 policy m0 0.55000 m1 0.30000 m2 0.10000 m3 0.05000")
     elif c == "go":
         nut = int(t[2])
         ghi(dong)

@@ -1663,7 +1663,7 @@ nap_som() {
 # Muc b / `fz thien_tai`: quet the co nuoc thien tai (!!) / nuoc hay (!) bang chinh ket qua tim kiem cua mang (1 nut / 200 nut / 8000 nut), giu MOT may T4
 # theo dung nguyen tac xin may cua vong lap (~/fz_thien_tai.sh, xem dau tep do; o 04t + python/thien_tai.py), ket qua ve Download/FairyZero/thien_tai
 # (app FairyZero xem van doc). Chay o cua so RIENG, song song vong lap v / w.
-thien_tai() {                                     # $1 $2 $3 = nguong G, bo sinh van (nong:sau:%), so luot loc (nong:sau) tuy chon: `fz thien_tai 50 200:8000:25 200:8000`; bo trong = hoi
+thien_tai() {                                     # $1 $2 $3 = bon tieu chi (dq:ti_prior:ti_nong:dq_nong), bo sinh van (nong:sau:%), so luot loc (nong:sau) tuy chon: `fz thien_tai 0.2:0.25:25%:0.1 200:8000:25 200:8000`; bo trong = hoi
   da_giao && return
   [ -f ~/fz_tu_dong.sh ] && [ -f ~/fz_thien_tai.sh ] && [ -f ~/fz_thien_tai.py ] || { echo "[!] Thiếu ~/fz_tu_dong.sh, ~/fz_thien_tai.sh hoặc ~/fz_thien_tai.py -- chạy: bash ~/lay_ve.sh"; return; }
   # shellcheck source=/dev/null

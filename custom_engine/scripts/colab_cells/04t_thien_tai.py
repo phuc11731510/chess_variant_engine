@@ -14,7 +14,7 @@ LUONG = 3             # so tien trinh engine quet cung luc (do T4: 1 luong 9,0k 
 ELO_CAT = 70.44       # loai nuoc kem hon nuoc nhieu luot nhat qua chung nay Elo khi BOC nuoc (nhu 04l)
 LOC_NONG = 200       # so luot KHI LOC, tim nong (dieu kien "tim nong cung khong thay": a8k != a200) -- KHAC so luot tim nong luc choi (CHE_DO)
 LOC_SAU = 8000        # so luot KHI LOC, tim sau (nuoc thien tai = nuoc nhieu luot nhat o day)
-NGUONG = 70.44        # nguong G (Elo) de gan nhan !! / ! (cua so tren dien thoai hoi nguoi dung roi dien dong nay; thap hon = nhieu the hon, nhe hon)
+TIEU_CHI = "0.2:0.25:0.25:0.1"   # dq:ti_prior:ti_nong:dq_nong de gan nhan !! / ! (cua so tren dien thoai hoi nguoi dung roi dien dong nay; xem dau python/thien_tai.py)
 
 CURRENT_NET = f"/content/gen{NET_N}.{NET_EXT}"
 THU_MUC = f"/content/thien_tai_{RUN}"
@@ -32,7 +32,7 @@ del _bin
 print("FZ_RUN=" + RUN)
 print("FZ_NET_N=" + str(NET_N))
 print("FZ_NET=" + NET_EXT)
-print(f"FZ_NGUONG={NGUONG} FZ_CHE_DO={CHE_DO} FZ_LOC={LOC_NONG}/{LOC_SAU}")
+print(f"FZ_TIEU_CHI={TIEU_CHI} FZ_CHE_DO={CHE_DO} FZ_LOC={LOC_NONG}/{LOC_SAU}")
 if not (os.path.exists(CURRENT_NET) and os.path.getsize(CURRENT_NET) > 0):
     raise SystemExit(f"[!] Khong co {CURRENT_NET} -- chay o 02 truoc (tai gen{NET_N}.pt tu Release NN_Model va chuyen)")
 if not os.path.exists(f"{E}/python/thien_tai.py"):
@@ -45,7 +45,7 @@ if ELO_CAT > 0 and not co_elo_cat:
 _provider = "fzcuda" if NET_EXT == "fzw" else "cuda"
 cmd = [sys.executable, f"{E}/python/thien_tai.py", "chay", "--run", RUN, "--mang", str(NET_N), "--net", CURRENT_NET,
        "--provider", _provider, "--thu-muc", THU_MUC, "--giay", str(SECS), "--dung", DUNG, "--che-do", CHE_DO,
-       "--so-van", str(SO_VAN), "--luong", str(LUONG), "--elo-cat", str(ELO_CAT), "--nguong", str(NGUONG), "--loc-nong", str(LOC_NONG), "--loc-sau", str(LOC_SAU)]
+       "--so-van", str(SO_VAN), "--luong", str(LUONG), "--elo-cat", str(ELO_CAT), "--tieu-chi", TIEU_CHI, "--loc-nong", str(LOC_NONG), "--loc-sau", str(LOC_SAU)]
 if co_phien_phu:
     cmd.append("--phien-phu")
 print(" ".join(cmd), flush=True)

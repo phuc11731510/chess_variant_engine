@@ -105,7 +105,7 @@ e2 = tt.Engine(NET, "fzcuda", mo_ta="quet")
 try:
     e2.khoi_dong()
     t = time.time()
-    kq, the = tt.quet_the(e2, fen, "", tt.NGUONG, None, 200, 8000)
+    kq, the = tt.quet_the(e2, fen, "", tt.TC_MAC_DINH, None, 200, 8000)
     log(f"   OK {time.time() - t:.1f} s:", {k: kq[k] for k in kq if k in ("ly_do", "nhan", "a8k", "a200", "a1", "g")}, "n1/n2:", the and (the["n1"], the["n2"]))
     for k in range(1, 6):
         t = time.time()
