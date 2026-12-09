@@ -14,6 +14,7 @@ App (xem van) doc cac goi tt_*.zip, mo ca van, danh dau nuoc hay (!!, !) o the t
                                                        (+ `FZ_TT_DONG <mot dong tien do>` neu co)
   python fz_thien_tai.py tom_tat <thu muc>             mot dong tom tat: so van, !!, !, so goi
   python fz_thien_tai.py kiem_sinh <bo sinh van>       kiem tra + chuan hoa "G3,G5,100:3000:40" (in ra, hoac in loi va thoat 1)
+  python fz_thien_tai.py kiem_tieu_chi <dq:ti_prior:ti_nong:dq_nong>   kiem tra + chuan hoa bon tieu chi "0.2:0.25:25%:0.1" -> "0.2:0.25:0.25:0.1"
 """
 import base64
 import glob
@@ -49,6 +50,36 @@ def chuan_sinh(spec):
     if not ra:
         raise ValueError("chua co bo sinh van nao")
     return ",".join(ra)
+
+
+TC_MAC_DINH = {"dq": 0.2, "ti_prior": 0.25, "ti_nong": 0.25, "dq_nong": 0.1}
+
+
+def chuan_tieu_chi(spec):
+    """Kiem tra + chuan hoa bon tieu chi (cung luat voi thien_tai.doc_tieu_chi / chuan_tieu_chi): '0,15:20%::' -> '0.15:0.2:0.25:0.1'; sai -> ValueError."""
+    ten = ("dq", "ti_prior", "ti_nong", "dq_nong")
+    gioi_han = {"dq": (0.0, 2.0), "ti_prior": (0.0, 1.0), "ti_nong": (0.0, 1.0), "dq_nong": (-2.0, 2.0)}
+    p = str(spec).replace(" ", "").replace(",", ".").split(":")
+    if len(p) > 4:
+        raise ValueError(f"{spec!r}: can toi da 4 so dq:ti_prior:ti_nong:dq_nong")
+    kq = dict(TC_MAC_DINH)
+    for k, t in zip(ten, p):
+        if t == "":
+            continue
+        pct = t.endswith("%")
+        try:
+            v = float(t[:-1] if pct else t)
+        except ValueError:
+            raise ValueError(f"{k}: {t!r} khong phai so")
+        if pct:
+            if k not in ("ti_prior", "ti_nong"):
+                raise ValueError(f"{k}: khong dung % (chi ti_prior, ti_nong)")
+            v /= 100.0
+        lo, hi = gioi_han[k]
+        if not lo <= v <= hi or v != v:
+            raise ValueError(f"{k} = {t} ngoai khoang [{lo:g}, {hi:g}]")
+        kq[k] = round(v, 6)
+    return ":".join(f"{kq[k]:g}" for k in ten)
 
 
 def ghi_nguyen_tu(duong, noi_dung, nhi_phan=False):
@@ -181,7 +212,13 @@ def mo_ta(ti):
     quet = sum((tk.get("the_quet") or {}).values())
     van = sum((ti.get("van_quet") or {}).values())
     co = sum((ti.get("van_co_dau_hieu") or {}).values())
-    ng = f"G ≥ {ti['nguong']:g} · " if isinstance(ti.get("nguong"), (int, float)) else ""
+    tc = ti.get("tieu_chi")
+    if isinstance(tc, dict) and all(isinstance(tc.get(k), (int, float)) for k in ("dq", "ti_prior", "ti_nong", "dq_nong")):
+        ng = f"ΔQ ≥ {tc['dq']:g} · P ≤ {tc['ti_prior']:g}·P1 · !!: nông < {tc['ti_nong'] * 100:g}% & ΔQ nông ≥ {tc['dq_nong']:g} · "
+    elif isinstance(ti.get("nguong"), (int, float)):      # lan chay cu (truoc 2026-12-09): nguong G (Elo)
+        ng = f"G ≥ {ti['nguong']:g} · "
+    else:
+        ng = ""
     cho = f" · chờ quét {ti['cho_quet']} ván" if ti.get("cho_quet") else ""
     return (f"{ng}đã quét {quet} thế / {van} ván ({co} ván có dấu hiệu) · lần chạy này tìm {hai} !! {mot} !{cho}"
             f" · sinh {'đang chạy' if ti.get('dang_sinh') else 'nghỉ'} ({ti.get('che_do', '')})")
@@ -234,6 +271,13 @@ def main(a):
     if len(a) == 2 and a[0] == "kiem_sinh":
         try:
             print(chuan_sinh(a[1].replace(" ", "")))
+        except ValueError as e:
+            print(e)
+            return 1
+        return 0
+    if len(a) == 2 and a[0] == "kiem_tieu_chi":
+        try:
+            print(chuan_tieu_chi(a[1]))
         except ValueError as e:
             print(e)
             return 1

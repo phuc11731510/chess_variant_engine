@@ -327,18 +327,23 @@ class _BoardScreenState extends State<BoardScreen> {
     final head = here == null
         ? 'Ván có ${ms.length} thế được đánh dấu ($hai !!, ${ms.length - hai} !) · bấm ⏭ để tới thế đó (phím M)'
         : '${here.nhan}  dấu hiệu ${idx + 1}/${ms.length} · thế sau nửa nước ${here.ply} · '
-              '${controller.shownBoard.whiteToMove ? 'Trắng' : 'Đen'} đi · hơn nước đối thủ ${here.g.toStringAsFixed(0)} Elo';
+              '${controller.shownBoard.whiteToMove ? 'Trắng' : 'Đen'} đi · hơn nước đối thủ '
+              '${here.dq != null ? 'ΔQ ${here.dq!.toStringAsFixed(2)}' : '${here.g.toStringAsFixed(0)} Elo'}';
     final String? detail;
     if (here == null) {
       detail = null;
     } else if (here.brilliant) {
       detail =
-          'Nước thiên tài: ${here.a8k} — tìm sâu chọn ${here.a8k} (khi tìm nông được ${here.n200A8k} lượt, '
-          'prior thô ${(here.pA8k * 100).toStringAsFixed(1)}%), tìm nông chọn ${here.a200}, prior thô chọn ${here.a1}';
+          'Nước thiên tài: ${here.a8k} — tìm sâu chọn ${here.a8k} (khi tìm nông được ${here.n200A8k} lượt'
+          '${here.tiNong == null ? '' : ', ${(here.tiNong! * 100).toStringAsFixed(0)}% lượt nông'}, '
+          'prior thô ${(here.pA8k * 100).toStringAsFixed(1)}%), tìm nông chọn ${here.a200}, prior thô chọn ${here.a1}'
+          '${here.dqNong == null ? '' : ' · tìm nông còn mù: Q sâu hơn Q nông của ${here.a200} ${here.dqNong!.toStringAsFixed(2)}'}';
     } else {
       detail =
-          'Nước hay: ${here.a8k} — cả tìm nông lẫn tìm sâu đều chọn ${here.a8k}, prior thô chọn ${here.a1} '
-          '(prior thô của ${here.a8k}: ${(here.pA8k * 100).toStringAsFixed(1)}%)';
+          'Nước hay: ${here.a8k} — tìm sâu chọn ${here.a8k}, prior thô chọn ${here.a1} '
+          '(prior thô của ${here.a8k}: ${(here.pA8k * 100).toStringAsFixed(1)}%), '
+          '${here.a200 == here.a8k ? 'tìm nông cũng chọn ${here.a8k}' : 'tìm nông chọn ${here.a200}'}'
+          '${here.tiNong == null ? '' : ' (${here.a8k} có ${(here.tiNong! * 100).toStringAsFixed(0)}% lượt nông)'}';
     }
     final color = here == null
         ? Colors.white70

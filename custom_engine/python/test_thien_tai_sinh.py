@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Test cua phan "tu chon" cua thien_tai.py (2026-12-09): bo sinh van nong:sau:% (so luot KHI CHOI -- PCR), so luot KHI LOC (loc_nong / loc_sau,
-khac so luot tim nong luc choi) va nguong G. Dung engine UCI gia (fake_uci_thien_tai.py): khong can GPU / mang.
+khac so luot tim nong luc choi) va bon tieu chi. Dung engine UCI gia (fake_uci_thien_tai.py): khong can GPU / mang.
 Chay:  python python/test_thien_tai_sinh.py      (ma thoat 0 = het kiem tra deu dat)
 """
 import json
@@ -86,29 +86,32 @@ def main():
         log = os.path.join(d, "log.txt")
         e = engine_gia(log)
         try:
-            kq, the = tt.quet_the(e, "FEN0", "x0 x1 x2", 70.44, None, 100, 3000)
+            kq, the = tt.quet_the(e, "FEN0", "x0 x1 x2", tt.TC_MAC_DINH, None, 100, 3000)
         finally:
             e.dong()
             os.environ.pop("FAKE_LOG", None)
         go = [l for l in open(log).read().splitlines() if l.startswith("go nodes")]
         check(go[:2] == ["go nodes 100", "go nodes 2900"], f"loc 100 / 3000: {go[:2]}")
         check(kq["nhan"] == "!!" and the["n2"] == 3000, f"phan loai theo cay 100 / 3000: {kq['nhan']}, n2 = {the['n2']}")
-        ban = tt.ban_ghi(kq, the, "FEN0", "x0 x1 x2", "G3", 1, "r", 3, 70.44, (100, 3000))
-        check(ban["loc"] == [100, 3000] and ban["nguong"] == 70.44, "ban ghi ghi lai so luot loc va nguong G")
+        ban = tt.ban_ghi(kq, the, "FEN0", "x0 x1 x2", "G3", 1, "r", 3, {**tt.TC_MAC_DINH, "dq": 0.3}, (100, 3000))
+        check(ban["loc"] == [100, 3000] and ban["tieu_chi"] == {**tt.TC_MAC_DINH, "dq": 0.3}, "ban ghi ghi lai so luot loc va bon tieu chi")
         ban = tt.ban_ghi(kq, the, "FEN0", "x0 x1 x2", "G3", 1, "r", 3)
-        check(ban["loc"] == [200, 8000] and ban["nguong"] == 70.44, "mac dinh: loc 200 / 8000, nguong 70,44")
+        check(ban["loc"] == [200, 8000] and ban["tieu_chi"] == tt.TC_MAC_DINH, "mac dinh: loc 200 / 8000, tieu chi 0,2 / 0,25 / 25% / 0,1")
+        check(ban["dq"] > 0.2 and ban["dq_nong"] is not None and ban["ti_prior"] < 0.25 and ban["ti_nong"] < 0.25 and len(ban["top"][0]) == 6 and ban["q200_a200"] is not None,
+              "ban ghi ghi cac so do dq, dq_nong, ti_prior, ti_nong, Q200 (de doc lai chinh nguong)")
 
-    print("[4] nguong G")
-    nn = {"q": 0.1, "policy": [("a", .5), ("b", .3), ("c", .2)]}
-    st1 = [{"m": "a", "n": 120, "q": .1, "p": .5}, {"m": "b", "n": 60, "q": .1, "p": .3}, {"m": "c", "n": 20, "q": .1, "p": .2}]
-    st2 = [{"m": "c", "n": 5000, "q": .12, "p": .2}, {"m": "a", "n": 2000, "q": .1, "p": .5}, {"m": "b", "n": 1000, "q": .05, "p": .3}]
-    g = tt.phan_loai(nn, st1, st2)["g"]
-    check(0 < g < 70.44, f"mot the co G = {g:.1f} Elo: duoi 70,44 nen khong duoc nhan")
-    check(tt.phan_loai(nn, st1, st2)["nhan"] is None and tt.phan_loai(nn, st1, st2, 70.44)["nhan"] is None, "nguong mac dinh 70,44: khong nhan")
-    check(tt.phan_loai(nn, st1, st2, 5.0)["nhan"] == "!!" and tt.phan_loai(nn, st1, st2, g)["nhan"] == "!!", "nguong 5 (hoac dung bang G): !! ")
-    check(tt.phan_loai(nn, st1, st2, g + 0.01)["nhan"] is None, "nguong ngay tren G: khong nhan")
+    print("[4] tieu chi dq chinh duoc")
+    nn = {"q": 0.1, "policy": [("a", .6), ("b", .3), ("c", .1)]}
+    st1 = [{"m": "a", "n": 120, "q": .1, "p": .6}, {"m": "b", "n": 60, "q": .1, "p": .3}, {"m": "c", "n": 20, "q": .1, "p": .1}]
+    st2 = [{"m": "c", "n": 5000, "q": .12, "p": .1}, {"m": "a", "n": 2000, "q": .1, "p": .6}, {"m": "b", "n": 1000, "q": .05, "p": .3}]
+    dq = tt.phan_loai(nn, st1, st2)["dq"]
+    check(0 < dq < 0.2, f"mot the co dq = {dq:.3f}: duoi 0,2 nen khong duoc nhan")
+    check(tt.phan_loai(nn, st1, st2)["nhan"] is None and tt.phan_loai(nn, st1, st2, tt.TC_MAC_DINH)["nhan"] is None, "tieu chi mac dinh: khong nhan")
+    check(tt.phan_loai(nn, st1, st2, {**tt.TC_MAC_DINH, "dq": 0.01})["nhan"] == "!", "dq 0,01: du dieu kien chung; tim nong chi mu 0,02 < dq_nong 0,1 nen chi la !")
+    check(tt.phan_loai(nn, st1, st2, {**tt.TC_MAC_DINH, "dq": 0.01, "dq_nong": 0.01})["nhan"] == "!!", "...ha dq_nong 0,01: !! ")
+    check(tt.phan_loai(nn, st1, st2, {**tt.TC_MAC_DINH, "dq": 0.03})["nhan"] is None, "dq 0,03 (tren dq cua the): khong nhan")
 
-    print("[5] chay(): bo sinh 100:3000:40, loc 150/4000, nguong G 30")
+    print("[5] chay(): bo sinh 100:3000:40, loc 150/4000, tieu chi 0.15:0.3:20%:0.05")
     with tempfile.TemporaryDirectory() as d:
         goi = []
         thuc = {"run": tt.subprocess.run, "sinh": tt.sinh_the_khoi_dau, "doc": tt.doc_cac_van, "eng": tt.Engine}
@@ -119,23 +122,26 @@ def main():
         os.environ["FAKE_LOG"] = os.path.join(d, "fake.log")
         try:
             a = tt.main(["chay", "--run", "h1", "--mang", "3", "--net", "n.fzw", "--thu-muc", d, "--giay", "156", "--che-do", "100:3000:40",
-                         "--loc-nong", "150", "--loc-sau", "4000", "--nguong", "30", "--so-van", "2", "--luong", "2"])
+                         "--loc-nong", "150", "--loc-sau", "4000", "--tieu-chi", "0.15:0.3:20%:0.05", "--so-van", "2", "--luong", "2"])
         finally:
             tt.subprocess.run, tt.sinh_the_khoi_dau, tt.doc_cac_van, tt.Engine = thuc["run"], thuc["sinh"], thuc["doc"], thuc["eng"]
             go = [l for l in open(os.environ.pop("FAKE_LOG")).read().splitlines() if l.startswith("go nodes") and l != "go nodes 8"]
         check(a == 0 and goi and arg(goi[0], "--visits") == "3000" and arg(goi[0], "--fast-visits") == "100" and arg(goi[0], "--fast-prob") == "0.6",
               "selfplay duoc goi voi 100:3000:40")
         ti = json.load(open(os.path.join(d, "tien_do.json")))
-        check(ti["nguong"] == 30 and ti["loc"] == [150, 4000] and list(ti["van_sinh"]) == ["N100-S3000-P40"],
-              f"tien do ghi nguong, so luot loc, ten bo sinh: {ti['nguong']} {ti['loc']} {list(ti['van_sinh'])}")
+        tc5 = {"dq": 0.15, "ti_prior": 0.3, "ti_nong": 0.2, "dq_nong": 0.05}
+        check(ti["tieu_chi"] == tc5 and ti["loc"] == [150, 4000] and list(ti["van_sinh"]) == ["N100-S3000-P40"],
+              f"tien do ghi tieu chi, so luot loc, ten bo sinh: {ti['tieu_chi']} {ti['loc']} {list(ti['van_sinh'])}")
+        check("dq_hist" in ti["thong_ke"] and "dat_tieu_chi" in ti["thong_ke"] and ti["thong_ke"]["dat_tieu_chi"].get("N100-S3000-P40:dq", 0) > 0,
+              "thong ke co phan bo dq va so the dat tung tieu chi")
         check(go and go[0] == "go nodes 150" and go[1].startswith("go nodes 38"), f"loc 150 roi 4000 - N1: {go[:2]}")
         bg = [json.loads(l) for l in open(os.path.join(d, "ket_qua.jsonl"))]
-        check(bg and all(b["nguong"] == 30 and b["loc"] == [150, 4000] and b["che_do"] == "N100-S3000-P40" and b["dau_hieu"] for b in bg),
-              "moi dong van mang nguong G, so luot loc, ten bo sinh va cac dau hieu")
+        check(bg and all(b["tieu_chi"] == tc5 and b["loc"] == [150, 4000] and b["che_do"] == "N100-S3000-P40" and b["dau_hieu"] for b in bg),
+              "moi dong van mang tieu chi, so luot loc, ten bo sinh va cac dau hieu")
         check(set(ti["thong_ke"]["the_quet"]) == {"N100-S3000-P40"}, "thong ke theo ten bo sinh van")
 
     print("[6] dong lenh sai bi tu choi truoc khi chay")
-    for loi in (["--che-do", "G7"], ["--che-do", "200:100:50"], ["--loc-nong", "500", "--loc-sau", "500"], ["--loc-nong", "0"], ["--nguong", "-1"]):
+    for loi in (["--che-do", "G7"], ["--che-do", "200:100:50"], ["--loc-nong", "500", "--loc-sau", "500"], ["--loc-nong", "0"], ["--tieu-chi", "3"], ["--tieu-chi", "0.2:0.2:0.2:0.2:0.2"], ["--tieu-chi", "x"]):
         try:
             tt.main(["chay", "--run", "x", "--mang", "1", "--net", "n", "--thu-muc", os.path.join(tempfile.gettempdir(), "tt_khong_dung"), "--giay", "1"] + loi)
             check(False, f"{loi} phai bi tu choi")

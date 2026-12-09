@@ -7,10 +7,18 @@ Khong dung hieu biet cua nguoi (khong "thi quan", khong dem vat chat): moi the c
   - 8000 nut: MCTS tiep tuc toi 8000 luot (cay 200 luot duoc giu: `go nodes 8000-N1` tren cung the, ReuseTree) -> N8k, Q8k tung nuoc.
 Ky hieu:  a1 = nuoc co prior tho lon nhat;  a200 = nuoc nhieu luot nhat o 200 nut;  a8k = nuoc nhieu luot nhat o 8000 nut (= "nuoc thien tai" theo
 dinh nghia cua chu du an);  a8k2 = nuoc nhieu luot thu hai o 8000 nut;  E(q) = 400 log10((1+q)/(1-q)) (dung ham EloOfValue cua engine, kep o +-0,998).
-Khoang cach  G = E(Q8k(a8k)) - max( E(Q8k(a8k2)), E(Q8k(a200)) )   -- a200 chi tinh khi a200 != a8k (neu a200 = a8k thi chi con a8k2).
-  !!  (thien tai):  co tu 2 nuoc hop le tro len,  a8k != a1,  a8k != a200,  G >= 70,44
-  !   (nuoc hay):   co tu 2 nuoc hop le tro len,  a8k != a1,  a8k  = a200,  G >= 70,44
-Khong xep hang do "thien tai" cua cac the. Moi the tim duoc ghi: FEN, nhan, a8k, a200, a1, P(a8k), N200(a8k), G (va V1, Q8k, nuoc canh tranh...).
+DOI THU = nuoc co Q8k cao nhat trong {a8k2, a200 (chi khi a200 != a8k)}.   Q* = gia tri o 8000 nut, Qn = gia tri o 200 nut (cung phia ben di, cung mang).
+BON TIEU CHI (so chinh duoc luc chay o `fz` -> b, mac dinh trong ngoac; --tieu-chi dq:ti_prior:ti_nong:dq_nong):
+  dq        (0,2)   hieu Q sau:   dq   = Q*(a8k) - Q*(doi thu)            phai  >= dq     (hieu diem ky vong = dq / 2 van; tuyen tinh, khong phong dai o the an bai nhu Elo)
+  ti_prior  (0,25)  prior tho:    P(a8k) / P(a1)                         phai  <= ti_prior   (mang khong thay nuoc do so voi nuoc no thich nhat)
+  ti_nong   (25%)   luot tim nong: N200(a8k) / tong N200                 phai  <  ti_nong    (chi de phan biet !! voi !)
+  dq_nong   (0,1)  tim nong mu:   Q*(a8k) - Qn(a200)                    phai  >= dq_nong    (chi de phan biet !! voi !; tim nong tuong the chi hon chut, that ra hon nhieu)
+  DIEU KIEN CHUNG:  co tu 2 nuoc hop le tro len,  a8k != a1,  dq >= dq,  P(a8k)/P(a1) <= ti_prior
+  !!  (thien tai):  dieu kien chung,  a8k != a200,  ti_nong < ti_nong,  Q*(a8k) - Qn(a200) >= dq_nong     (tim nong bo sot han nuoc nay)
+  !   (nuoc hay):   dieu kien chung nhung khong du ba dieu kien !!   (tim nong chon dung / suyt chon / chon nuoc khac nhung da thay the dang hon)
+Nho do `!` bao trum moi the qua dieu kien chung: doi so luot LOC nong chi chuyen the qua lai giua `!!` va `!`, khong the nao roi khoi danh sach.
+G = E(Q*(a8k)) - E(Q*(doi thu)) (Elo) van duoc tinh va ghi de xem, KHONG con dung de loc (E phong dai o the sap an bai: Q 0,996 vs 0,998 van ra G 121 Elo).
+Khong xep hang do "thien tai" cua cac the. Moi the tim duoc ghi: FEN, nhan, a8k, a200, a1, P(a8k), N200(a8k), dq, dq_nong, ti_prior, ti_nong, G (va V1, Q8k, Q200, nuoc canh tranh...).
 
 Cai dat tim kiem = DUNG nhu sinh du lieu huan luyen (04l: cpuct 1,5, cpuct-factor 0, fpu-value 0, hai-lan-hoa off, sticky off, task-workers 0, max-prefetch 0,
 minibatch 32, policy-temp 1,0) NHUNG TAT nhieu Dirichlet (noise-epsilon 0). Moi tim kiem <= 8000 luot (nut goc).
@@ -27,7 +35,7 @@ Moi THE cua van (khong chi nuoc da di) duoc quet: muc tieu la tim the CO nuoc th
 
 Dung:
   python3 thien_tai.py chay --run <ma> --mang <doi> --net <tep> --thu-muc <thu muc> --giay <SECS> [--dung <tep>] [--che-do G3,G5|nong:sau:%,...]
-                            [--nguong G] [--loc-nong 200] [--loc-sau 8000] ...
+                            [--tieu-chi dq:ti_prior:ti_nong:dq_nong] [--loc-nong 200] [--loc-sau 8000] ...
   python3 thien_tai.py lay <thu muc> <offset>          # (cho may bang) in cac dong ket qua moi tu <offset> + tien do; xem lay_ket_qua()
   python3 thien_tai.py quet-mot --net <tep> --fen <FEN> [--nuoc "m1 m2 ..."]      # kiem thu: mot the, in JSON
   python3 thien_tai.py quet-van <thu muc van> --net <tep>                         # kiem thu: quet cac van trong thu muc (khong sinh van)
@@ -49,7 +57,8 @@ AQ = os.path.dirname(os.path.abspath(__file__))
 E_DIR = os.path.dirname(AQ)                       # .../custom_engine
 sys.path.insert(0, AQ)
 
-NGUONG = 70.44            # Elo: cung hang so loai nuoc sai cua tu dau (--temp-elo-cutoff)
+ELO_CAT = 70.44           # Elo: cung hang so loai nuoc sai cua tu dau (--temp-elo-cutoff); cung la moc chia cot cua G_BIN
+TC_MAC_DINH = {"dq": 0.2, "ti_prior": 0.25, "ti_nong": 0.25, "dq_nong": 0.1}   # xem docstring dau tep
 NUT_NONG, NUT_SAU = 200, 8000
 KEP_S = 0.001             # nhu EloOfValue (selfplay_game.cc): s = (1+q)/2 kep [0,001; 0,999]
 SO_UNG_VIEN = 8           # so nuoc ghi kem trong moi the tim duoc
@@ -73,39 +82,91 @@ def elo(q):
     return 400.0 / math.log(10.0) * math.log(s / (1.0 - s))
 
 
-def phan_loai(nn, st1, st2, nguong=NGUONG):
+def doc_tieu_chi(spec):
+    """Doc bon tieu chi 'dq:ti_prior:ti_nong:dq_nong' (vd '0.2:0.25:25%:0.1'; dau phay thap phan hay dau cham; ti_prior va ti_nong
+    nhan ca phan tram '25%'; de trong mot o hoac thieu o cuoi = mac dinh). Tra dict; sai -> ValueError.
+    dq in [0, 2], ti_prior in [0, 1], ti_nong in [0, 1], dq_nong in [-2, 2] (-2 = bo dieu kien nay)."""
+    ten = ("dq", "ti_prior", "ti_nong", "dq_nong")
+    if isinstance(spec, dict):
+        kq = dict(TC_MAC_DINH)
+        kq.update({k: spec[k] for k in ten if spec.get(k) is not None})
+        spec = ":".join(str(kq[k]) for k in ten)
+    p = str(spec).replace(" ", "").replace(",", ".").split(":")
+    if len(p) > 4:
+        raise ValueError(f"{spec!r}: can toi da 4 so dq:ti_prior:ti_nong:dq_nong")
+    kq = dict(TC_MAC_DINH)
+    gioi_han = {"dq": (0.0, 2.0), "ti_prior": (0.0, 1.0), "ti_nong": (0.0, 1.0), "dq_nong": (-2.0, 2.0)}
+    for k, t in zip(ten, p):
+        if t == "":
+            continue
+        pct = t.endswith("%")
+        try:
+            v = float(t[:-1] if pct else t)
+        except ValueError:
+            raise ValueError(f"{k}: {t!r} khong phai so")
+        if pct:
+            if k not in ("ti_prior", "ti_nong"):
+                raise ValueError(f"{k}: khong dung % (chi ti_prior, ti_nong)")
+            v /= 100.0
+        lo, hi = gioi_han[k]
+        if not lo <= v <= hi or v != v:
+            raise ValueError(f"{k} = {t} ngoai khoang [{lo:g}, {hi:g}]")
+        kq[k] = round(v, 6)
+    return kq
+
+
+def chuan_tieu_chi(tc):
+    """'0.2:0.25:0.25:0.1' (dang luu / dua cho --tieu-chi)."""
+    tc = doc_tieu_chi(tc)
+    return ":".join(f"{tc[k]:g}" for k in ("dq", "ti_prior", "ti_nong", "dq_nong"))
+
+
+def phan_loai(nn, st1, st2, tc=TC_MAC_DINH):
     """Phan loai MOT the.
     nn  = {'q': V1 (phia ben di), 'policy': [(nuoc, P), ...]} (prior tho moi nuoc hop le, nhieu nhat truoc);
-    st1 = thong ke goc o 200 nut, st2 = o 8000 nut: list {'m','n','p','q'} (q: gia tri nuoc do tu phia ben di).
+    st1 = thong ke goc o LOC_NONG nut, st2 = o LOC_SAU nut: list {'m','n','p','q'} (q: gia tri nuoc do tu phia ben di).
+    tc  = bon tieu chi (xem docstring dau tep; dict cua doc_tieu_chi).
     Tra dict. 'ly_do' (neu khong the xet): it_nuoc | hoa_luot | thieu_a200 | thieu_du_lieu. Co 'nhan' = '!!' | '!' | None."""
     ds = nn.get("policy") or []
     if len(ds) < 2:
         return {"ly_do": "it_nuoc", "nhan": None}
     if len(st2) < 2 or not st1:
         return {"ly_do": "thieu_du_lieu", "nhan": None}
-    a1 = max(ds, key=lambda t: t[1])[0]                       # max() giu phan tu dau khi bang nhau: ds da xep P giam dan
+    a1, p_a1 = max(ds, key=lambda t: t[1])                    # max() giu phan tu dau khi bang nhau: ds da xep P giam dan
+    p = dict(ds)
     s1 = sorted(st1, key=lambda e: -e["n"])
     s2 = sorted(st2, key=lambda e: -e["n"])
     if len(s1) > 1 and s1[0]["n"] == s1[1]["n"]:
         return {"ly_do": "hoa_luot", "nhan": None}            # a200 khong xac dinh
     if s2[0]["n"] == s2[1]["n"]:
         return {"ly_do": "hoa_luot", "nhan": None}            # a8k khong xac dinh
-    a200, a8k, hai = s1[0]["m"], s2[0], s2[1]
+    e200, a8k, hai = s1[0], s2[0], s2[1]
+    a200 = e200["m"]
     doi_thu = [hai]
     if a200 != a8k["m"]:
-        e200 = next((e for e in st2 if e["m"] == a200), None)
-        if e200 is None:
+        e200_sau = next((e for e in st2 if e["m"] == a200), None)
+        if e200_sau is None:
             return {"ly_do": "thieu_a200", "nhan": None}
-        doi_thu.append(e200)
-    ref = max(doi_thu, key=lambda e: elo(e["q"]))
-    g = elo(a8k["q"]) - elo(ref["q"])
+        doi_thu.append(e200_sau)
+    ref = max(doi_thu, key=lambda e: e["q"])
+    dq = a8k["q"] - ref["q"]                                  # hieu Q sau so voi doi thu manh nhat (tieu chi dq)
+    g = elo(a8k["q"]) - elo(ref["q"])                         # chi de xem (khong con dung de loc)
     khac_a1 = a8k["m"] != a1
-    khac_a200 = a8k["m"] != a200
+    khac_a200 = a200 != a8k["m"]
+    ti_prior = (p.get(a8k["m"], 0.0) / p_a1) if p_a1 > 0 else 1.0
+    tong1 = sum(e["n"] for e in st1)
+    e8k_nong = next((e for e in st1 if e["m"] == a8k["m"]), None)
+    ti_nong = (e8k_nong["n"] / tong1) if (e8k_nong and tong1 > 0) else 0.0
+    dq_nong = (a8k["q"] - e200["q"]) if khac_a200 else None   # tim nong tuong the chi hon chut: Q sau cua nuoc thien tai - Q nong cua nuoc tim nong chon
+    chung = khac_a1 and dq >= tc["dq"] and ti_prior <= tc["ti_prior"]
     nhan = None
-    if khac_a1 and g >= nguong:
-        nhan = "!!" if khac_a200 else "!"
-    return {"ly_do": None, "nhan": nhan, "g": g, "a1": a1, "a200": a200, "a8k": a8k["m"], "a8k2": hai["m"],
-            "khac_a1": khac_a1, "khac_a200": khac_a200, "doi_thu": ref["m"], "q_doi_thu": ref["q"], "q8k": a8k["q"]}
+    if chung:
+        mu = khac_a200 and ti_nong < tc["ti_nong"] and dq_nong >= tc["dq_nong"]
+        nhan = "!!" if mu else "!"
+    return {"ly_do": None, "nhan": nhan, "g": g, "dq": dq, "dq_nong": dq_nong, "ti_prior": ti_prior, "ti_nong": ti_nong,
+            "a1": a1, "a200": a200, "a8k": a8k["m"], "a8k2": hai["m"], "khac_a1": khac_a1, "khac_a200": khac_a200,
+            "doi_thu": ref["m"], "q_doi_thu": ref["q"], "q8k": a8k["q"], "q200_a200": e200["q"],
+            "q200_a8k": e8k_nong["q"] if e8k_nong else None}
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -229,7 +290,7 @@ class Engine:
 # ---------------------------------------------------------------------------------------------------------------------
 # Quet mot the
 # ---------------------------------------------------------------------------------------------------------------------
-def quet_the(eng, fen_dau, nuoc, nguong=NGUONG, da_thay=None, loc_nong=NUT_NONG, loc_sau=NUT_SAU):
+def quet_the(eng, fen_dau, nuoc, tc=TC_MAC_DINH, da_thay=None, loc_nong=NUT_NONG, loc_sau=NUT_SAU):
     """Hoi the (fen_dau + nuoc) 1 nut / 200 nut / 8000 nut va phan loai. Tra (kq phan loai, the) -- the = None neu khong quet (it nuoc, hoac
     `da_thay(fen)` bao the nay da quet roi: kq['ly_do'] = 'the_trung')."""
     eng.the_moi(fen_dau, nuoc)
@@ -243,31 +304,35 @@ def quet_the(eng, fen_dau, nuoc, nguong=NGUONG, da_thay=None, loc_nong=NUT_NONG,
     st1, n1 = eng.tim(loc_nong)
     eng.gui(f"position fen {fen_dau}" + (f" moves {nuoc}" if nuoc else ""))      # cung the: engine giu cay 200 luot
     st2, n2 = eng.tim(max(1, loc_sau - n1))
-    kq = phan_loai(nn, st1, st2, nguong)
+    kq = phan_loai(nn, st1, st2, tc)
     the = {"fen": fen, "nn": nn, "st1": st1, "st2": st2, "n1": n1, "n2": n2}
     return kq, the
 
 
-def ban_ghi(kq, the, fen_dau, nuoc, che_do, mang, run, ply, nguong=NGUONG, loc=(NUT_NONG, NUT_SAU)):
-    """Dong JSON cua mot the tim duoc (kq['nhan'] khac None). `nguong` = nguong G (Elo) da dung de gan nhan the nay."""
+def ban_ghi(kq, the, fen_dau, nuoc, che_do, mang, run, ply, tc=TC_MAC_DINH, loc=(NUT_NONG, NUT_SAU)):
+    """Dong JSON cua mot the tim duoc (kq['nhan'] khac None). `tc` = bon tieu chi da dung de gan nhan the nay (ghi kem de doc lai / chinh nguong)."""
     nn, st1, st2 = the["nn"], the["st1"], the["st2"]
     p = dict(nn["policy"])
     n200 = {e["m"]: e["n"] for e in st1}
+    q200 = {e["m"]: e["q"] for e in st1}
     cac = {e["m"]: e for e in st2}
     chon = [e["m"] for e in st2[:SO_UNG_VIEN]]
     for m in (kq["a200"], kq["a1"]):
         if m not in chon:
             chon.append(m)
     top = [[m, round(p.get(m, 0.0), 5), n200.get(m, 0), cac[m]["n"] if m in cac else 0,
-            round(cac[m]["q"], 4) if m in cac else None] for m in chon]
+            round(cac[m]["q"], 4) if m in cac else None, round(q200[m], 4) if m in q200 else None] for m in chon]   # [nuoc, P, N200, N8k, Q8k, Q200]
     return {
-        "v": 1, "nhan": kq["nhan"], "nguong": nguong, "loc": list(loc), "che_do": che_do, "mang": mang, "run": run, "ply": ply, "t": int(time.time()),
+        "v": 1, "nhan": kq["nhan"], "tieu_chi": dict(tc), "loc": list(loc), "che_do": che_do, "mang": mang, "run": run, "ply": ply, "t": int(time.time()),
         "ben": "b" if the["fen"].split()[1:2] == ["b"] else "w",
         "fen": the["fen"], "fen_dau": fen_dau, "nuoc": nuoc,
         "a8k": kq["a8k"], "a200": kq["a200"], "a1": kq["a1"],
         "p_a8k": round(p.get(kq["a8k"], 0.0), 5), "n200_a8k": n200.get(kq["a8k"], 0),
         "n8k_a8k": cac[kq["a8k"]]["n"], "g": round(kq["g"], 2), "v1": round(the["nn"]["q"], 4),
         "q8k": round(kq["q8k"], 4), "doi_thu": kq["doi_thu"], "q_doi_thu": round(kq["q_doi_thu"], 4),
+        "dq": round(kq["dq"], 4), "dq_nong": None if kq["dq_nong"] is None else round(kq["dq_nong"], 4),
+        "ti_prior": round(kq["ti_prior"], 4), "ti_nong": round(kq["ti_nong"], 4),
+        "q200_a200": round(kq["q200_a200"], 4), "q200_a8k": None if kq["q200_a8k"] is None else round(kq["q200_a8k"], 4),
         "n1": the["n1"], "n2": the["n2"], "top": top,
     }
 
@@ -276,7 +341,8 @@ def ban_ghi(kq, the, fen_dau, nuoc, che_do, mang, run, ply, nguong=NGUONG, loc=(
 # So lieu tong hop (cho may bang xem: da quet bao nhieu, tim duoc bao nhieu, o dau)
 # ---------------------------------------------------------------------------------------------------------------------
 V1_BIN = [(-9, -0.5, "v<-0.5"), (-0.5, -0.2, "-0.5..-0.2"), (-0.2, 0.2, "-0.2..0.2"), (0.2, 0.5, "0.2..0.5"), (0.5, 9, "v>0.5")]
-G_BIN = [(-1e9, 0, "<0"), (0, 35.22, "0..35"), (35.22, NGUONG, "35..70"), (NGUONG, 140.88, "70..141"), (140.88, 1e9, ">141")]
+G_BIN = [(-1e9, 0, "<0"), (0, 35.22, "0..35"), (35.22, ELO_CAT, "35..70"), (ELO_CAT, 140.88, "70..141"), (140.88, 1e9, ">141")]
+DQ_BIN = [(-9, 0, "<0"), (0, 0.1, "0..0.1"), (0.1, 0.2, "0.1..0.2"), (0.2, 0.3, "0.2..0.3"), (0.3, 0.5, "0.3..0.5"), (0.5, 9, ">0.5")]
 
 
 def _bin(v, bins):
@@ -289,9 +355,10 @@ def _bin(v, bins):
 class ThongKe:
     """Bo dem co khoa (nhieu luong). Moi bo dem theo che do G3 / G5 de so sanh hai bo sinh van."""
 
-    def __init__(self):
+    def __init__(self, tc=TC_MAC_DINH):
         self.khoa = threading.Lock()
         self.d = {}
+        self.tc = tc
 
     def cong(self, nhom, khoa, n=1):
         with self.khoa:
@@ -313,7 +380,14 @@ class ThongKe:
         self.cong("khac_a1", f"{cd}:{'co' if kq['khac_a1'] else 'khong'}")
         if kq["khac_a1"]:
             self.cong("g_hist", f"{cd}:{_bin(kq['g'], G_BIN)}")
+            self.cong("dq_hist", f"{cd}:{_bin(kq['dq'], DQ_BIN)}")            # phan bo hieu Q sau (de chon tieu chi dq)
             self.cong("khac_a200", f"{cd}:{'co' if kq['khac_a200'] else 'khong'}")
+            tc = self.tc
+            for ten, dat in (("dq", kq["dq"] >= tc["dq"]), ("ti_prior", kq["ti_prior"] <= tc["ti_prior"]),
+                             ("ti_nong", kq["ti_nong"] < tc["ti_nong"]),
+                             ("dq_nong", kq["dq_nong"] is not None and kq["dq_nong"] >= tc["dq_nong"])):
+                if dat:
+                    self.cong("dat_tieu_chi", f"{cd}:{ten}")                  # so the (khac a1) dat tung tieu chi rieng le
         if kq["nhan"]:
             self.cong("tim_duoc", f"{cd}:{kq['nhan']}")
             self.cong("theo_v1", f"{cd}:{_bin(v1, V1_BIN)}:{kq['nhan']}")
@@ -363,7 +437,7 @@ def doc_sinh(spec):
     return {"nhan": nhan, "nong": nong, "sau": sau, "pct": pct}
 
 
-def lenh_sinh(che_do, so_van, net, provider, ra, sach, tep_dung, song_song=16, elo_cat=NGUONG, phien_phu=False, max_giay=0):
+def lenh_sinh(che_do, so_van, net, provider, ra, sach, tep_dung, song_song=16, elo_cat=ELO_CAT, phien_phu=False, max_giay=0):
     """Lenh `run.sh --selfplay` cua bo sinh van (`che_do` = ten / chuoi `nong:sau:%` cua doc_sinh, hoac dict do no tra). Giong 04l (cac tham so tim
     kiem y het), khac: nhieu goc 0, so luot / PCR theo bo sinh van."""
     s = che_do if isinstance(che_do, dict) else doc_sinh(che_do)
@@ -419,7 +493,7 @@ def doc_cac_van(thu_muc):
 # ---------------------------------------------------------------------------------------------------------------------
 # Quet cac van bang nhieu tien trinh engine
 # ---------------------------------------------------------------------------------------------------------------------
-GON_BO = ("v", "che_do", "mang", "run", "nguong", "loc", "fen_dau", "nuoc", "t")   # truong cua `ban_ghi` da co o dong cua CA VAN
+GON_BO = ("v", "che_do", "mang", "run", "tieu_chi", "loc", "fen_dau", "nuoc", "t")   # truong cua `ban_ghi` da co o dong cua CA VAN
 
 
 def gon_dau_hieu(ban):
@@ -434,9 +508,9 @@ class Quet:
     Cac luong engine BEN VUNG (khong khoi dong lai giua cac dot, tranh ton thoi gian nap mang va CUDA) lay tung VAN tu mot hang doi chung
     (thu tu nuoc di trong van: nn-cache dung lai cac nut cua the truoc); sinh van chay song song voi quet va dua van moi vao hang doi."""
 
-    def __init__(self, tao_engine, thu_muc, run, mang, tk, ghi_tien_do, het_gio, nguong=NGUONG, loc=(NUT_NONG, NUT_SAU)):
+    def __init__(self, tao_engine, thu_muc, run, mang, tk, ghi_tien_do, het_gio, tc=TC_MAC_DINH, loc=(NUT_NONG, NUT_SAU)):
         self.tao_engine, self.thu_muc, self.run, self.mang = tao_engine, thu_muc, run, mang
-        self.nguong = nguong                  # nguong G (Elo) de gan nhan !! / !
+        self.tc = tc                          # bon tieu chi de gan nhan !! / ! (xem docstring dau tep)
         self.loc = tuple(loc)                 # (LOC_NONG, LOC_SAU): so luot khi LOC (khac so luot tim nong luc choi)
         self.tk, self.ghi_tien_do, self.het_gio = tk, ghi_tien_do, het_gio
         self.tep = os.path.join(thu_muc, "ket_qua.jsonl")
@@ -511,7 +585,7 @@ class Quet:
             kq = van.ket_qua()
         except Exception:      # noqa: BLE001
             kq = ""
-        self._ghi({"v": 2, "van": van.id, "che_do": che_do, "mang": self.mang, "run": self.run, "nguong": self.nguong,
+        self._ghi({"v": 2, "van": van.id, "che_do": che_do, "mang": self.mang, "run": self.run, "tieu_chi": self.tc,
                    "loc": list(self.loc), "t": int(time.time()), "so_nuoc": len(van.nuoc), "da_quet": da_quet, "ket_qua": kq,
                    "fen_dau": van.fen, "dau_hieu": dau_hieu})
         with self.khoa_ghi:
@@ -519,13 +593,13 @@ class Quet:
 
     def _the(self, eng, van, k, che_do, dau_hieu):
         nuoc = " ".join(van.nuoc[:k])
-        kq, the = quet_the(eng, van.fen, nuoc, self.nguong, self._da_thay, *self.loc)
+        kq, the = quet_the(eng, van.fen, nuoc, self.tc, self._da_thay, *self.loc)
         if kq["ly_do"] == "the_trung":
             self.tk.cong("bo_qua", f"{che_do}:the_trung")
             return
         self.tk.ghi_the(che_do, kq, the, k)
         if kq.get("nhan"):
-            dau_hieu.append(gon_dau_hieu(ban_ghi(kq, the, van.fen, nuoc, che_do, self.mang, self.run, k, self.nguong, self.loc)))
+            dau_hieu.append(gon_dau_hieu(ban_ghi(kq, the, van.fen, nuoc, che_do, self.mang, self.run, k, self.tc, self.loc)))
 
     def _quet_van(self, eng, van, che_do):
         """Quet tung the cua mot van (the thu k = sau k nuoc). Tra engine (None neu vua chet: lan sau tao lai)."""
@@ -674,10 +748,10 @@ def chay(a):
     def sap_het(chua=0):
         return time.time() >= het - chua or bool(a.dung and os.path.exists(a.dung))
 
-    nguong = getattr(a, "nguong", NGUONG)
+    tc = doc_tieu_chi(getattr(a, "tieu_chi", None) or TC_MAC_DINH)
     loc = (getattr(a, "loc_nong", NUT_NONG), getattr(a, "loc_sau", NUT_SAU))
-    tk = ThongKe()
-    ti = {"run": run, "mang": a.mang, "nguong": nguong, "loc": list(loc), "giai_doan": "khoi_dong", "che_do": "", "t_bat_dau": int(t_bd), "van_sinh": {},
+    tk = ThongKe(tc)
+    ti = {"run": run, "mang": a.mang, "tieu_chi": tc, "loc": list(loc), "giai_doan": "khoi_dong", "che_do": "", "t_bat_dau": int(t_bd), "van_sinh": {},
           "van_quet": {}, "van_co_dau_hieu": {}, "giay_sinh": 0.0, "van_hong": 0, "loi": 0, "luong": a.luong, "cho_quet": 0, "dang_sinh": False}
     ten_f = os.path.join(thu_muc, "tien_do.json")
     khoa_ti = threading.Lock()
@@ -693,7 +767,7 @@ def chay(a):
             ti["giay_van"] = round(q.giay_van, 1)
             ghi_nguyen_tu(ten_f, json.dumps(ti, ensure_ascii=True))
 
-    q = Quet(lambda: Engine(a.net, a.provider, mo_ta="quet"), thu_muc, run, a.mang, tk, ghi_ti, lambda: sap_het(), nguong, loc)
+    q = Quet(lambda: Engine(a.net, a.provider, mo_ta="quet"), thu_muc, run, a.mang, tk, ghi_ti, lambda: sap_het(), tc, loc)
     if not sap_het():
         loi = kiem_engine(lambda: Engine(a.net, a.provider, mo_ta="kiem"), thu_muc)
         if loi:
@@ -706,7 +780,8 @@ def chay(a):
     sinhs = [doc_sinh(c) for c in a.che_do.split(",") if c.strip()]
     che_dos = [s["nhan"] for s in sinhs]
     print(f"[thien_tai] chay {run}: mang gen{a.mang}, bo sinh van {[(s['nhan'], s['nong'], s['sau'], s['pct']) for s in sinhs]}, "
-          f"loc {loc[0]}/{loc[1]} luot, {a.giay} giay, {a.luong} luong quet, nguong G >= {nguong} Elo", flush=True)
+          f"loc {loc[0]}/{loc[1]} luot, {a.giay} giay, {a.luong} luong quet, "
+          f"tieu chi dq>={tc['dq']:g} ti_prior<={tc['ti_prior']:g} ti_nong<{tc['ti_nong']:g} dq_nong>={tc['dq_nong']:g}", flush=True)
     con_lai, khoa_dem = {}, threading.Lock()
 
     def don_dot(van):
@@ -894,8 +969,9 @@ def main(argv=None):
     c.add_argument("--loc-sau", type=int, default=NUT_SAU, help="so luot khi LOC (tim sau, dinh nghia nuoc thien tai a8k): mac dinh 8000")
     c.add_argument("--so-van", type=int, default=16, help="so van toi da moi dot")
     c.add_argument("--luong", type=int, default=2, help="so tien trinh engine quet cung luc")
-    c.add_argument("--elo-cat", type=float, default=NGUONG, help="loai nuoc sai khi BOC nuoc luc sinh van (nhu --temp-elo-cutoff cua huan luyen)")
-    c.add_argument("--nguong", type=float, default=NGUONG, help="nguong G (Elo) de gan nhan !! / ! (mac dinh 70.44; thap hon = nhieu the hon, nhe hon)")
+    c.add_argument("--elo-cat", type=float, default=ELO_CAT, help="loai nuoc sai khi BOC nuoc luc sinh van (nhu --temp-elo-cutoff cua huan luyen)")
+    c.add_argument("--tieu-chi", default=chuan_tieu_chi(TC_MAC_DINH),
+                   help="bon tieu chi dq:ti_prior:ti_nong:dq_nong (mac dinh 0.2:0.25:0.25:0.1; xem docstring dau tep). dq cang thap / ti_prior cang cao = nhieu the hon, nhe hon")
     c.add_argument("--phien-phu", action="store_true")
     c.add_argument("--hien-sinh", action="store_true", help="in dau ra cua selfplay")
     l = sp.add_parser("lay")
@@ -906,14 +982,14 @@ def main(argv=None):
     m.add_argument("--provider", default="fzcuda")
     m.add_argument("--fen", required=True)
     m.add_argument("--nuoc", default="")
-    m.add_argument("--nguong", type=float, default=NGUONG)
+    m.add_argument("--tieu-chi", default=chuan_tieu_chi(TC_MAC_DINH))
     v = sp.add_parser("quet-van")
     v.add_argument("thu_muc")
     v.add_argument("--net", required=True)
     v.add_argument("--provider", default="fzcuda")
     v.add_argument("--luong", type=int, default=2)
     v.add_argument("--toi-da", type=int, default=0, help="chi quet chung nay van dau")
-    v.add_argument("--nguong", type=float, default=NGUONG)
+    v.add_argument("--tieu-chi", default=chuan_tieu_chi(TC_MAC_DINH))
     a = ap.parse_args(argv)
     if getattr(a, "loc_nong", 1) < 1 or getattr(a, "loc_sau", 2) <= getattr(a, "loc_nong", 1):
         ap.error("can 1 <= --loc-nong < --loc-sau")
@@ -922,8 +998,11 @@ def main(argv=None):
             [doc_sinh(c) for c in a.che_do.split(",") if c.strip()] or ap.error("--che-do rong")
         except ValueError as e:
             ap.error(str(e))
-    if getattr(a, "nguong", 0.0) < 0 or getattr(a, "nguong", 0.0) != getattr(a, "nguong", 0.0):
-        ap.error("--nguong phai la so >= 0 (Elo)")
+    if hasattr(a, "tieu_chi"):
+        try:
+            a.tieu_chi = doc_tieu_chi(a.tieu_chi)
+        except ValueError as e:
+            ap.error(f"--tieu-chi: {e}")
     if a.lenh == "chay":
         return chay(a)
     if a.lenh == "lay":
@@ -933,7 +1012,7 @@ def main(argv=None):
         try:
             eng.khoi_dong()
             t0 = time.time()
-            kq, the = quet_the(eng, a.fen, a.nuoc, a.nguong)
+            kq, the = quet_the(eng, a.fen, a.nuoc, a.tieu_chi)
             print(json.dumps({"kq": kq, "giay": round(time.time() - t0, 2), "the": the}, ensure_ascii=True))
         finally:
             eng.dong()
@@ -943,8 +1022,8 @@ def main(argv=None):
         if a.toi_da:
             van = van[:a.toi_da]
         os.makedirs("/tmp/thien_tai_thu", exist_ok=True)
-        tk = ThongKe()
-        q = Quet(lambda: Engine(a.net, a.provider), "/tmp/thien_tai_thu", "thu", 0, tk, lambda: None, lambda: False, a.nguong)
+        tk = ThongKe(a.tieu_chi)
+        q = Quet(lambda: Engine(a.net, a.provider), "/tmp/thien_tai_thu", "thu", 0, tk, lambda: None, lambda: False, a.tieu_chi)
         t0 = time.time()
         q.chay(van, "thu", a.luong)
         print(json.dumps({"van": len(van), "hong": hong, "giay": round(time.time() - t0, 1), "thong_ke": tk.chup()}, ensure_ascii=True))

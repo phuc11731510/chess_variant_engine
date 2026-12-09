@@ -184,7 +184,7 @@ class _ThienTaiScreenState extends State<ThienTaiScreen> {
       subtitle: Text(
         '${g.result.isEmpty ? '' : '${g.result} · '}${g.plies} nửa nước'
         '${g.netGen == null ? '' : ' · mạng gen${g.netGen}'}${g.mode.isEmpty ? '' : ' · bộ ${g.mode}'}'
-        '${g.threshold == null ? '' : ' · G ≥ ${g.threshold!.toStringAsFixed(g.threshold! == g.threshold!.roundToDouble() ? 0 : 2)}'}',
+        '${g.criteriaLabel.isEmpty ? '' : ' · ${g.criteriaLabel}'}',
         style: const TextStyle(fontSize: 11, color: Colors.white54),
       ),
       trailing: IconButton(

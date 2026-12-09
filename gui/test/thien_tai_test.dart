@@ -37,6 +37,10 @@ void main() {
     'a200': 'd2d4',
     'a1': 'c2c3',
     'g': 100.5 + ply,
+    'dq': 0.31,
+    'dq_nong': 0.12,
+    'ti_prior': 0.05,
+    'ti_nong': 0.02,
     'p_a8k': 0.0123,
     'n200_a8k': 4,
     'n8k_a8k': 5000,
@@ -50,7 +54,7 @@ void main() {
     'che_do': 'G3',
     'mang': 7,
     'run': '1209111531',
-    'nguong': 70.44,
+    'tieu_chi': {'dq': 0.2, 'ti_prior': 0.25, 'ti_nong': 0.25, 'dq_nong': 0.1},
     'loc': [200, 8000],
     'so_nuoc': soNuoc,
     'da_quet': soNuoc,
@@ -107,9 +111,30 @@ void main() {
       expect(g.result, 'Trắng thắng');
       expect(g.plies, 80);
       expect(g.netGen, 7);
-      expect(g.threshold, 70.44);
+      expect(g.threshold, isNull);
+      expect(g.criteria, {'dq': 0.2, 'ti_prior': 0.25, 'ti_nong': 0.25, 'dq_nong': 0.1});
+      expect(g.criteriaLabel, 'ΔQ ≥ 0.2 · P ≤ 25% P1 · !!: nông < 25%, ΔQ nông ≥ 0.1');
+      expect(g.marks.first.dq, 0.31);
+      expect(g.marks.first.dqNong, 0.12);
+      expect(g.marks.first.tiPrior, 0.05);
+      expect(g.marks.first.tiNong, 0.02);
       expect(r.brilliantCount, 1);
       expect(r.goodCount, 1);
+    });
+
+    test('ván quét theo ngưỡng Elo cũ (trước 9/12/2026) vẫn đọc được: nhãn G, không có dq', () {
+      final cu = line('1209111531-00001', [
+        {...mark(10)..remove('dq')..remove('dq_nong')..remove('ti_prior')..remove('ti_nong')},
+      ])
+        ..remove('tieu_chi')
+        ..['nguong'] = 70.44;
+      final p = writePack('tt_cu_0000000000.zip', {'1209111531-00001': 0}, lines: [cu]);
+      final g = readPack(p)!.games.single;
+      expect(g.criteria, isNull);
+      expect(g.threshold, 70.44);
+      expect(g.criteriaLabel, 'G ≥ 70.44');
+      expect(g.marks.single.dq, isNull);
+      expect(g.marks.single.dqNong, isNull);
     });
 
     test('hai ô của nước a8k đổi ra chỉ số phẳng (hàng hai chữ số cũng được)', () {

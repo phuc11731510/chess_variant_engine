@@ -9,9 +9,11 @@ import 'package:archive/archive.dart';
 /// các dấu hiệu của nó: thế nào có nước thiên tài `!!` hoặc nước hay `!`). Tệp này đọc gói, gom gói, xoá gói / ván, và ghi
 /// dấu hiệu cạnh bảng ván đã đổi để màn xem ván đánh dấu đúng thế.
 ///
-/// Định nghĩa dấu hiệu (do `python/thien_tai.py` gắn, chỉ dùng kết quả tìm kiếm của mạng): ở thế sau [ThienTaiMark.ply] nửa nước
-/// (tức TRƯỚC nước thứ ply+1 của ván), nước tìm sâu a8k (nhiều lượt nhất khi tìm sâu) khác nước thô a1 (prior cao nhất), khác nước
-/// a200 (nhiều lượt nhất khi tìm nông) và hơn nước đối thủ mạnh nhất ít nhất G Elo: `!!`; cùng điều kiện nhưng a8k = a200: `!`.
+/// Định nghĩa dấu hiệu (do `python/thien_tai.py` gắn, chỉ dùng kết quả tìm kiếm của mạng; từ 9/12/2026 theo Q thực nghiệm, mọi con số
+/// chỉnh được khi chạy `fz` -> b): ở thế sau [ThienTaiMark.ply] nửa nước (tức TRƯỚC nước thứ ply+1 của ván), nước tìm sâu a8k (nhiều
+/// lượt nhất khi tìm sâu) khác nước thô a1 (prior cao nhất), hơn nước đối thủ (nước có Q sâu cao nhất trong {nước nhiều lượt thứ hai khi
+/// tìm sâu, a200 nếu khác a8k}) ít nhất `dq` về Q sâu, và prior(a8k)/prior(a1) <= `ti_prior`: có `!` (nước hay). Có thêm cả ba điều
+/// kiện: a200 khác a8k, a8k chiếm < `ti_nong` lượt khi tìm nông, Q sâu(a8k) - Q nông(a200) >= `dq_nong`: nâng lên `!!` (nước thiên tài).
 /// Nước a8k KHÔNG nhất thiết là nước ván đã đi (ván chọn nước theo nhiệt độ).
 
 const String thienTaiFolder = 'thien_tai';
@@ -50,8 +52,18 @@ class ThienTaiMark {
   String get a200 => _s(raw['a200']);
   String get a1 => _s(raw['a1']);
 
-  /// Hơn nước đối thủ mạnh nhất bao nhiêu Elo.
+  /// Hơn nước đối thủ mạnh nhất bao nhiêu Elo (chỉ để xem; tiêu chí gắn nhãn là [dq]).
   double get g => (_n(raw['g']) ?? 0).toDouble();
+
+  /// Q sâu(a8k) - Q sâu(đối thủ); null ở dấu hiệu quét trước 9/12/2026 (lúc đó gắn nhãn theo Elo).
+  double? get dq => _n(raw['dq'])?.toDouble();
+
+  /// Q sâu(a8k) - Q nông(a200); null nếu a200 = a8k hoặc dấu hiệu cũ.
+  double? get dqNong => _n(raw['dq_nong'])?.toDouble();
+
+  /// prior(a8k) / prior(a1) và lượt nông của a8k / tổng lượt nông; null ở dấu hiệu cũ.
+  double? get tiPrior => _n(raw['ti_prior'])?.toDouble();
+  double? get tiNong => _n(raw['ti_nong'])?.toDouble();
 
   /// Prior thô của a8k, số lượt của a8k ở lần tìm nông và tìm sâu, giá trị thô của thế (góc nhìn bên đi).
   double get pA8k => (_n(raw['p_a8k']) ?? 0).toDouble();
@@ -109,6 +121,31 @@ class ThienTaiGame {
   int? get netGen => _n(info['mang'])?.toInt();
   String get mode => _s(info['che_do']);
   double? get threshold => _n(info['nguong'])?.toDouble();
+
+  /// Bốn tiêu chí đã dùng để quét (ván quét từ 9/12/2026): dq, ti_prior, ti_nong, dq_nong; null nếu không có.
+  Map<String, double>? get criteria {
+    final t = info['tieu_chi'];
+    if (t is! Map) return null;
+    final r = <String, double>{};
+    for (final k in const ['dq', 'ti_prior', 'ti_nong', 'dq_nong']) {
+      final v = _n(t[k]);
+      if (v == null) return null;
+      r[k] = v.toDouble();
+    }
+    return r;
+  }
+
+  /// Một dòng chữ mô tả cách gắn nhãn của lần quét ván này ("" nếu không biết).
+  String get criteriaLabel {
+    final c = criteria;
+    String f(double v) => v.toStringAsFixed(v == v.roundToDouble() ? 0 : 2).replaceFirst(RegExp(r'0+$'), '');
+    String pct(double v) => '${(v * 100).toStringAsFixed(v * 100 == (v * 100).roundToDouble() ? 0 : 1)}%';
+    if (c != null) {
+      return 'ΔQ ≥ ${f(c['dq']!)} · P ≤ ${pct(c['ti_prior']!)} P1 · !!: nông < ${pct(c['ti_nong']!)}, ΔQ nông ≥ ${f(c['dq_nong']!)}';
+    }
+    final t = threshold;
+    return t == null ? '' : 'G ≥ ${t.toStringAsFixed(t == t.roundToDouble() ? 0 : 2)}';
+  }
 }
 
 /// Một gói zip đã đọc.

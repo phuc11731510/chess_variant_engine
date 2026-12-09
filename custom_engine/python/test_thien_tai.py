@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Kiem thu python/thien_tai.py (tim the co nuoc thien tai !! / nuoc hay !) bang engine UCI GIA (fake_uci_thien_tai.py):
-  A. elo() = EloOfValue cua engine (kep +-0,998); phan_loai(): !! / ! / khong / hoa luot / it nuoc / thieu a200 / G sat nguong
+  A. elo() = EloOfValue cua engine (kep +-0,998); phan_loai(): !! / ! / khong / hoa luot / it nuoc / thieu a200 / bon tieu chi (dq, ti_prior, ti_nong, dq_nong) + doc_tieu_chi
   B. doc dong engine: stat (co / khong Pnet), nneval policy
   C. quet_the(): hoi 1 nut + 200 nut + tiep toi 8000 nut (go nodes 8000-N1, cay duoc giu), nhan dung theo kich ban; cai dat tim kiem = 04l tru nhieu
   D. Quet(): nhieu luong, ket_qua.jsonl (moi dong JSON hop le, id duy nhat), the trung bi bo, thong ke dung
@@ -74,29 +74,71 @@ def main():
     check(abs(tt.elo(0.5) - 400 * 0.47712125) < 0.01, f"elo(0,5) = 400 log10(3) = {tt.elo(0.5):.2f}")
     check(tt.elo(1.0) == tt.elo(0.9999) and abs(tt.elo(1.0) - 400 * 2.99956) < 0.1, f"elo kep o q = 0,998: {tt.elo(1.0):.1f}")
     check(abs(tt.elo(0.3) + tt.elo(-0.3)) < 1e-9, "elo le")
-    nn = {"q": 0.1, "policy": [("a", .5), ("b", .3), ("c", .2)]}
-    st1 = [S("a", 120, .1), S("b", 60, .1), S("c", 20, .1)]
-    k = tt.phan_loai(nn, st1, [S("c", 5000, .6), S("a", 2000, .1), S("b", 1000, .2)])
-    check(k["nhan"] == "!!" and k["a8k"] == "c" and k["a200"] == "a" and k["a1"] == "a", f"!! : a8k khac a1 va a200, G {k['g']:.1f}")
-    check(abs(k["g"] - (tt.elo(.6) - max(tt.elo(.1), tt.elo(.1)))) < 1e-9 and k["doi_thu"] == "a", "G = E(Q8k(a8k)) - max(E(a8k2), E(a200))")
+    nn = {"q": 0.1, "policy": [("a", .6), ("b", .3), ("c", .1)]}          # a1 = a (P .6); P(c)/P(a1) = 0,167 <= 0,25
+    st1 = [S("a", 120, .1), S("b", 60, .1), S("c", 20, .1)]               # a200 = a; c chiem 20/200 = 10% luot tim nong
+    sau = [S("c", 5000, .6), S("a", 2000, .1), S("b", 1000, .2)]
+    k = tt.phan_loai(nn, st1, sau)
+    check(k["nhan"] == "!!" and k["a8k"] == "c" and k["a200"] == "a" and k["a1"] == "a", f"!! : a8k khac a1 va a200, dq {k['dq']:.2f}")
+    check(abs(k["dq"] - 0.5) < 1e-9 and k["doi_thu"] == "a" and abs(k["dq_nong"] - 0.5) < 1e-9, "dq = Q8k(a8k) - Q8k(doi thu); dq_nong = Q8k(a8k) - Q200(a200)")
+    check(abs(k["ti_prior"] - 1 / 6) < 1e-9 and abs(k["ti_nong"] - 0.1) < 1e-9, "ti_prior = P(a8k)/P(a1); ti_nong = N200(a8k) / tong N200")
+    check(abs(k["g"] - (tt.elo(.6) - tt.elo(.1))) < 1e-9, "G (Elo) van duoc tinh de xem")
+    check(abs(k["q200_a200"] - .1) < 1e-9 and abs(k["q200_a8k"] - .1) < 1e-9, "ghi Q nong cua a200 va a8k")
     st1b = [S("c", 120, .4), S("a", 60, .1), S("b", 20, .1)]
-    k = tt.phan_loai(nn, st1b, [S("c", 5000, .6), S("a", 2000, .1), S("b", 1000, .2)])
-    check(k["nhan"] == "!" and k["a8k"] == "c" and k["a200"] == "c", "! : a8k = a200 (khac a1)")
-    check(abs(k["g"] - (tt.elo(.6) - tt.elo(.1))) < 1e-9 and k["doi_thu"] == "a", "! : chi so voi a8k2 (a200 trung a8k)")
+    k = tt.phan_loai(nn, st1b, sau)
+    check(k["nhan"] == "!" and k["a8k"] == "c" and k["a200"] == "c" and k["dq_nong"] is None, "! : a8k = a200 (khac a1), khong co dq_nong")
+    check(abs(k["dq"] - 0.5) < 1e-9 and k["doi_thu"] == "a", "! : doi thu la a8k2 (a200 trung a8k)")
     k = tt.phan_loai(nn, st1, [S("a", 5000, .6), S("c", 2000, .1), S("b", 1000, .2)])
     check(k["nhan"] is None and k["khac_a1"] is False, "a8k = a1 -> khong gan nhan")
-    k = tt.phan_loai(nn, st1, [S("c", 5000, .12), S("a", 2000, .1), S("b", 1000, .2)])
-    check(k["nhan"] is None and k["g"] < tt.NGUONG, f"G < 70,44 ({k['g']:.1f}) -> khong")
-    k = tt.phan_loai(nn, st1, [S("c", 5000, .2), S("a", 2000, .1), S("b", 1000, .2)])
-    check(k["nhan"] is None, "doi thu a200 co Q cao hon a8k2: G tinh theo max -> khong")
+    # --- tieu chi dq: hieu Q SAU so voi doi thu manh nhat
+    k = tt.phan_loai(nn, st1, [S("c", 5000, .28), S("a", 2000, .1), S("b", 1000, .2)])
+    check(k["nhan"] is None and abs(k["dq"] - 0.18) < 1e-9, f"dq 0,18 < 0,2 (doi thu a: Q 0,1) -> khong ({k['dq']:.3f})")
+    k = tt.phan_loai(nn, st1, [S("c", 5000, .32), S("a", 2000, .1), S("b", 1000, .2)])
+    check(k["nhan"] == "!!" and abs(k["dq"] - 0.22) < 1e-9, f"dq 0,22 >= 0,2 -> nhan ({k['dq']:.3f})")
     k = tt.phan_loai(nn, st1, [S("c", 5000, .3), S("b", 2000, .0), S("a", 1000, .29)])
-    check(k["nhan"] is None and k["doi_thu"] == "a" and k["g"] < 10, f"a200 la doi thu manh nhat (Q8k {0.29}) -> G nho {k['g']:.1f}")
+    check(k["nhan"] is None and k["doi_thu"] == "a" and k["dq"] < 0.02, f"a200 la doi thu manh nhat (Q8k 0,29) -> dq nho {k['dq']:.3f}")
+    # the an bai: G lon nhung dq nho -> khong con duoc nhan (diem sai cua cach tinh bang Elo)
+    nn2 = {"q": 0.9, "policy": [("a", .6), ("b", .3), ("c", .1)]}
+    k = tt.phan_loai(nn2, st1, [S("c", 5000, .996), S("a", 2000, .96), S("b", 1000, .9)])
+    check(k["nhan"] is None and k["g"] > 70.44 and k["dq"] < 0.05, f"the an bai: G {k['g']:.0f} Elo (vuot 70,44) nhung dq {k['dq']:.3f} -> khong nhan")
+    check(tt.phan_loai(nn2, st1, [S("c", 5000, .996), S("a", 2000, .96), S("b", 1000, .9)], {**tt.TC_MAC_DINH, "dq": 0.03})["nhan"] == "!!", "...ha dq xuong 0,03 thi nhan")
+    # --- tieu chi ti_prior: nuoc ma mang khong thay
+    nn3 = {"q": 0.1, "policy": [("a", .6), ("b", .1), ("c", .3)]}                # P(c)/P(a1) = 0,5
+    k = tt.phan_loai(nn3, st1, sau)
+    check(k["nhan"] is None and abs(k["ti_prior"] - 0.5) < 1e-9, "P(a8k)/P(a1) = 0,5 > 0,25 -> khong")
+    check(tt.phan_loai(nn3, st1, sau, {**tt.TC_MAC_DINH, "ti_prior": 0.5})["nhan"] == "!!", "ti_prior = 0,5 (bang dung) -> nhan")
+    check(tt.phan_loai(nn3, st1, sau, {**tt.TC_MAC_DINH, "ti_prior": 0.49})["nhan"] is None, "ti_prior = 0,49 -> khong")
+    # --- ti_nong va dq_nong chi phan biet !! voi !  (cac the nay VAN qua dieu kien chung -> khong roi khoi danh sach)
+    st1c = [S("a", 100, .1), S("c", 80, .1), S("b", 20, .1)]                     # c chiem 80/200 = 40% luot nong, nhung tim nong chon a
+    k = tt.phan_loai(nn, st1c, sau)
+    check(k["nhan"] == "!" and k["khac_a200"] is True and abs(k["ti_nong"] - 0.4) < 1e-9, "tim nong suyt chon (40% luot) -> ! chu khong roi khoi danh sach")
+    check(tt.phan_loai(nn, st1c, sau, {**tt.TC_MAC_DINH, "ti_nong": 0.5})["nhan"] == "!!", "ti_nong = 50% -> !!")
+    check(tt.phan_loai(nn, st1c, sau, {**tt.TC_MAC_DINH, "ti_nong": 0.4})["nhan"] == "!", "ti_nong = 40% (so sanh < nghiem ngat) -> !")
+    st1d = [S("a", 120, .55), S("b", 60, .1), S("c", 20, .1)]                    # tim nong da thay the dang hon (Q nong 0,55) -> hon cua tim sau chi 0,05
+    k = tt.phan_loai(nn, st1d, sau)
+    check(k["nhan"] == "!" and abs(k["dq_nong"] - 0.05) < 1e-9, "tim nong mu it (dq_nong 0,05 < 0,1) -> !")
+    check(tt.phan_loai(nn, st1d, sau, {**tt.TC_MAC_DINH, "dq_nong": 0.04})["nhan"] == "!!", "dq_nong = 0,04 <= 0,05 -> !!")
+    check(tt.phan_loai(nn, st1d, sau, {**tt.TC_MAC_DINH, "dq_nong": -2})["nhan"] == "!!", "dq_nong = -2 = bo dieu kien nay")
+    # doi so luot tim nong chi chuyen !! <-> ! (cung mot the van co nhan)
+    check(all(tt.phan_loai(nn, x, sau)["nhan"] in ("!!", "!") for x in (st1, st1b, st1c, st1d)), "moi cach tim nong deu giu the trong danh sach")
     check(tt.phan_loai({"q": 0, "policy": [("a", 1.0)]}, st1, [S("a", 9, .1)])["ly_do"] == "it_nuoc", "1 nuoc hop le -> it_nuoc")
     check(tt.phan_loai(nn, st1, [S("c", 3000, .6), S("a", 3000, .1), S("b", 500, .2)])["ly_do"] == "hoa_luot", "a8k hoa luot -> hoa_luot")
     check(tt.phan_loai(nn, [S("a", 100, .1), S("b", 100, .1)], [S("c", 5000, .6), S("a", 2000, .1)])["ly_do"] == "hoa_luot", "a200 hoa luot -> hoa_luot")
     check(tt.phan_loai(nn, st1, [S("c", 5000, .6), S("b", 2000, .1)])["ly_do"] == "thieu_a200", "a200 khong co trong thong ke 8000 -> thieu_a200")
-    k = tt.phan_loai(nn, st1, [S("c", 5000, .6), S("a", 2000, .1)], nguong=500)
-    check(k["nhan"] is None, "nguong tuy chinh")
+    check(tt.phan_loai(nn, st1, sau, {**tt.TC_MAC_DINH, "dq": 0.6})["nhan"] is None, "dq tuy chinh 0,6 > 0,5 -> khong")
+
+    print("[A2] doc_tieu_chi / chuan_tieu_chi")
+    check(tt.doc_tieu_chi("0.2:0.25:25%:0.1") == tt.TC_MAC_DINH and tt.doc_tieu_chi("") == tt.TC_MAC_DINH, "mac dinh 0,2 : 0,25 : 25% : 0,1")
+    check(tt.doc_tieu_chi("0,15:20%::") == {"dq": 0.15, "ti_prior": 0.2, "ti_nong": 0.25, "dq_nong": 0.1}, "dau phay thap phan, o trong = mac dinh, ti_prior nhan %")
+    check(tt.doc_tieu_chi("0.3") == {**tt.TC_MAC_DINH, "dq": 0.3} and tt.doc_tieu_chi(" 0.3 : 0.1 ")["ti_prior"] == 0.1, "thieu o cuoi / khoang trang")
+    check(tt.doc_tieu_chi("::10%:-0.5") == {**tt.TC_MAC_DINH, "ti_nong": 0.1, "dq_nong": -0.5}, "ti_nong 10% = 0,1; dq_nong am duoc")
+    check(tt.doc_tieu_chi({"dq": 0.5}) == {**tt.TC_MAC_DINH, "dq": 0.5}, "doc tu dict")
+    for xau in ("3", "-0.1", "0.2:2", "0.2:0.2:1.5", "0.2:0.2:0.2:3", "10%", "0.2:0.2:0.2:0.1:5", "abc", "0.2:x", "nan"):
+        try:
+            tt.doc_tieu_chi(xau)
+            check(False, f"{xau!r} phai bi tu choi")
+        except ValueError:
+            check(True, f"{xau!r} bi tu choi")
+    check(tt.chuan_tieu_chi(tt.TC_MAC_DINH) == "0.2:0.25:0.25:0.1" and tt.chuan_tieu_chi("0,15:20%") == "0.15:0.2:0.25:0.1", "chuan_tieu_chi")
 
     # ---- B. doc dong ----
     print("[B] doc dong engine")
@@ -134,7 +176,7 @@ def main():
             check(kq["ly_do"] is None and the["fen"].startswith("FEN0/2"), f"FEN lay tu engine: {the['fen']}")
             kq, the = tt.quet_the(e, "FEN0", "x0 x1 x2")
             ban = tt.ban_ghi(kq, the, "FEN0", "x0 x1 x2", "G5", 7, "r1", 3)
-            check(ban["nhan"] == "!!" and ban["a8k"] == "m2" and ban["a200"] == "m0" and ban["a1"] == "m0" and ban["p_a8k"] == 0.15 and ban["che_do"] == "G5", "ban ghi: nhan, a8k, a200, a1, P(a8k), che do")
+            check(ban["nhan"] == "!!" and ban["a8k"] == "m2" and ban["a200"] == "m0" and ban["a1"] == "m0" and ban["p_a8k"] == 0.1 and ban["che_do"] == "G5", "ban ghi: nhan, a8k, a200, a1, P(a8k), che do")
             check(ban["n200_a8k"] > 0 and ban["n8k_a8k"] > 4000 and ban["g"] > 70 and ban["v1"] == 0.1 and ban["ben"] == "w", "ban ghi: N200(a8k), N8k, G, V1, ben di")
             check(ban["top"][0][0] == "m2" and {t[0] for t in ban["top"]} >= {"m2", "m0"} and json.loads(json.dumps(ban)) == ban, "ban ghi: top nuoc ung vien + JSON thuan")
             # the trung
@@ -155,7 +197,9 @@ def main():
         q.chay(van, "G3", 2)
         dong = open(os.path.join(d, "ket_qua.jsonl")).read().splitlines()
         bg = [json.loads(l) for l in dong]
-        check(len(bg) == 2, f"{len(bg)} van co dau hieu (van trung khong co the moi -> khong co dong)")
+        # 2 luong: neu van 2 (6 the) xong truoc van 1 (9 the) thi van 3 (trung van 1) chay song song voi van 1 va CHIA cac the trung voi no
+        # (the nao den truoc thi quet) -> 2 hoac 3 van co dau hieu tuy thoi diem; tong dau hieu / the quet / the trung ben duoi van co dinh.
+        check(len(bg) in (2, 3), f"{len(bg)} van co dau hieu (2, hoac 3 neu van trung chay song song va chia the voi van 1)")
         check(len({b["id"] for b in bg}) == len(bg) and all(b["id"].startswith("r1-") and b["v"] == 2 for b in bg), "id dong duy nhat, v = 2")
         ma = [v.id for v in van]
         check(all(m.startswith("r1-") for m in ma) and len(set(ma)) == 3, f"ma van duy nhat: {ma}")
@@ -179,7 +223,7 @@ def main():
         check(t["tim_duoc"] == {"G3:!!": 5, "G3:!": 5}, f"tim_duoc: {t['tim_duoc']}")
         check(t["khac_a1"]["G3:co"] == 10 and t["khac_a1"]["G3:khong"] == 5, f"khac_a1: {t['khac_a1']}")
         check(sum(v for k2, v in t["theo_v1"].items() if k2.endswith(":quet")) == 15, "theo_v1 dem 15 the da quet that")
-        check(q.van_quet == {"G3": 3} and q.van_co_dau_hieu == {"G3": 2}, f"dem van: {q.van_quet} / {q.van_co_dau_hieu}")
+        check(q.van_quet == {"G3": 3} and q.van_co_dau_hieu == {"G3": len(bg)}, f"dem van: {q.van_quet} / {q.van_co_dau_hieu}")
         check(q.giay_van > 0, "do duoc giay quet moi van")
 
     # D2. dung giua chung (het gio): van dang quet do duoc luu voi cac the da quet; van chua quet bi bo

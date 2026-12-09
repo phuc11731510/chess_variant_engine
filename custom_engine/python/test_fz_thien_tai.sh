@@ -17,7 +17,7 @@ TAI=$HOME/storage/downloads/FairyZero; D=$TAI/o_lenh; mkdir -p "$D"
 tr -d '\r' < "$CELLS/fz_tu_dong.py" > "$HOME/fz_tu_dong.py"
 tr -d '\r' < "$CELLS/fz_thien_tai.py" > "$HOME/fz_thien_tai.py"
 printf 'GEN_CURRENT = 12\nE = "/content/chess_variant_engine/custom_engine"\n' > "$D/00_cau_hinh.py"
-printf '# 04t\nSECS = 3600  # seconds\nRUN = "x"\nNET_N = 0\nCHE_DO = "G3,G5"      # modes\nLOC_NONG = 200       # filter shallow\nLOC_SAU = 8000        # filter deep\nNGUONG = 70.44        # threshold\nprint("cell")\n' > "$D/04t_thien_tai.py"
+printf '# 04t\nSECS = 3600  # seconds\nRUN = "x"\nNET_N = 0\nCHE_DO = "G3,G5"      # modes\nLOC_NONG = 200       # filter shallow\nLOC_SAU = 8000        # filter deep\nTIEU_CHI = "0.2:0.25:0.25:0.1"   # criteria\nprint("cell")\n' > "$D/04t_thien_tai.py"
 now=$(date +%s)
 mk() {   # name  snapshot-json
   mkdir -p "$TKG/$1/.config/colab-cli"
@@ -133,39 +133,41 @@ echo "$(date +%s)" > "$TD/may_b6"; td_khoa_chon; td_ds_tk
 tt_nhan_lai; rc=$?; td_mo_khoa_chon; rm -f "$TD/may_b6"
 check '[ $rc = 1 ]' "a loop machine (may_b6) is never taken by this window"
 
-echo "[3b] the three options: threshold G, generator (play-time visits), filter visits"
+echo "[3b] the three options: four criteria, generator (play-time visits), filter visits"
 td_ranh
 tt_hoi_tuy_chon > "$T/o3b" 2>&1; rc=$?
-check '[ $rc = 0 ] && [ "$TT_NGUONG" = 70.44 ] && [ "$TT_CHE_DO" = G3,G5 ] && [ "$TT_LOC" = 200:8000 ]' "no arguments, not a terminal: the defaults 70.44 / G3,G5 / 200:8000"
-tt_hoi_tuy_chon 50 "200:8000:25, 100:3000:40" "150:4000" > "$T/o3b" 2>&1; rc=$?
-check '[ $rc = 0 ] && [ "$TT_NGUONG" = 50 ] && [ "$TT_CHE_DO" = "200:8000:25,100:3000:40" ]' "arguments: G 50, generator 200:8000:25 + 100:3000:40, filter 150:4000 (got $TT_NGUONG / $TT_CHE_DO / $TT_LOC)"
-check '[ "$TT_LOC" = 150:4000 ] && [ "$(tt_cu nguong x)" = 50 ] && [ "$(tt_cu loc x)" = 150:4000 ]' "...and they are remembered in .tt_tuy_chon for the next prompt"
-tt_hoi_tuy_chon "70,44" G3 > "$T/o3b" 2>&1
-check '[ "$TT_NGUONG" = 70.44 ] && [ "$TT_CHE_DO" = G3 ] && [ "$TT_LOC" = 150:4000 ]' "a Vietnamese decimal comma in G (70,44) is accepted; an empty filter keeps the current one"
-for bad in "abc" "-5" "7x"; do
+check '[ $rc = 0 ] && [ "$TT_TIEU_CHI" = 0.2:0.25:0.25:0.1 ] && [ "$TT_CHE_DO" = G3,G5 ] && [ "$TT_LOC" = 200:8000 ]' "no arguments, not a terminal: the defaults 0.2:0.25:0.25:0.1 / G3,G5 / 200:8000"
+tt_hoi_tuy_chon "0.15:20%:30%:0.05" "200:8000:25, 100:3000:40" "150:4000" > "$T/o3b" 2>&1; rc=$?
+check '[ $rc = 0 ] && [ "$TT_TIEU_CHI" = 0.15:0.2:0.3:0.05 ] && [ "$TT_CHE_DO" = "200:8000:25,100:3000:40" ]' "arguments: criteria 0.15:20%:30%:0.05 (percent read as a fraction), generator 200:8000:25 + 100:3000:40, filter 150:4000 (got $TT_TIEU_CHI / $TT_CHE_DO / $TT_LOC)"
+check '[ "$TT_LOC" = 150:4000 ] && [ "$(tt_cu tieu_chi x)" = 0.15:0.2:0.3:0.05 ] && [ "$(tt_cu loc x)" = 150:4000 ]' "...and they are remembered in .tt_tuy_chon for the next prompt"
+tt_hoi_tuy_chon "0,3" G3 > "$T/o3b" 2>&1
+check '[ "$TT_TIEU_CHI" = 0.3:0.25:0.25:0.1 ] && [ "$TT_CHE_DO" = G3 ] && [ "$TT_LOC" = 150:4000 ]' "a Vietnamese decimal comma (0,3) is accepted, missing criteria take the defaults; an empty filter keeps the current one"
+tt_hoi_tuy_chon "::10%" G3 > "$T/o3b" 2>&1
+check '[ "$TT_TIEU_CHI" = 0.2:0.25:0.1:0.1 ]' "empty fields = defaults (::10% sets only the shallow-visit share)"
+for bad in "abc" "-0.5" "3" "0.2:x" "0.2:2" "10%" "1:2:3:4:5"; do
   tt_hoi_tuy_chon "$bad" > "$T/o3b" 2>&1; rc=$?
-  check '[ $rc = 1 ] && grep -q "ngưỡng G phải là số" "$T/o3b" && [ "$TT_NGUONG" = 70.44 ]' "G=$bad is refused with a reason and changes nothing"
+  check '[ $rc = 1 ] && grep -q "tiêu chí sai" "$T/o3b" && [ "$TT_TIEU_CHI" = 0.2:0.25:0.1:0.1 ]' "criteria=$bad is refused with a reason and changes nothing"
 done
-tt_hoi_tuy_chon 50 G7 > "$T/o3b" 2>&1; rc=$?
+tt_hoi_tuy_chon 0.2 G7 > "$T/o3b" 2>&1; rc=$?
 check '[ $rc = 1 ] && grep -q "bộ sinh ván sai" "$T/o3b" && [ "$TT_CHE_DO" = G3 ]' "an unknown generator (G7) is refused, the old one kept"
-tt_hoi_tuy_chon 50 G3 "8000:200" > "$T/o3b" 2>&1; rc=$?
+tt_hoi_tuy_chon 0.2 G3 "8000:200" > "$T/o3b" 2>&1; rc=$?
 check '[ $rc = 1 ] && grep -q "số lượt lọc phải là nông:sâu" "$T/o3b" && [ "$TT_LOC" = 150:4000 ]' "a filter with shallow >= deep (8000:200) is refused"
-tt_hoi_tuy_chon 50 G3 "0:100" > "$T/o3b" 2>&1; rc=$?
+tt_hoi_tuy_chon 0.2 G3 "0:100" > "$T/o3b" 2>&1; rc=$?
 check '[ $rc = 1 ]' "a filter with shallow = 0 is refused"
 tt_hoi_tuy_chon 0 100:3000:0 "05:08000" > "$T/o3b" 2>&1; rc=$?
-check '[ $rc = 0 ] && [ "$TT_NGUONG" = 0 ] && [ "$TT_CHE_DO" = 100:100:0 ] && [ "$TT_LOC" = 5:8000 ]' "G = 0 is allowed (every better move), 100:3000:0 is normalised to 100:100:0 (no PCR: the deep count is unused), 05:08000 is read as 5:8000 (not octal)"
+check '[ $rc = 0 ] && [ "$TT_TIEU_CHI" = 0:0.25:0.25:0.1 ] && [ "$TT_CHE_DO" = 100:100:0 ] && [ "$TT_LOC" = 5:8000 ]' "dq = 0 is allowed (every better move), 100:3000:0 is normalised to 100:100:0 (no PCR: the deep count is unused), 05:08000 is read as 5:8000 (not octal)"
 # the cell is filled from them
-tt_hoi_tuy_chon 50 "200:8000:25,100:3000:40" "150:4000" > /dev/null 2>&1
+tt_hoi_tuy_chon "0.15:20%:30%:0.05" "200:8000:25,100:3000:40" "150:4000" > /dev/null 2>&1
 TK=b1; dat_tk b1; S=$TT_S; echo "[fztt] ep T4" > "$TKH/sess"; TD_CO_MAY=1; FAKE_GIAY=3000
 tt_bat_run 12 > /dev/null 2>&1; rc=$?
 f=$T/cell_04_tt$TT_RUN.py
 check '[ $rc = 0 ] && grep -q "^CHE_DO = \"200:8000:25,100:3000:40\"" "$f"' "the cell gets CHE_DO from the chosen generator"
-check 'grep -q "^LOC_NONG = 150" "$f" && grep -q "^LOC_SAU = 4000" "$f" && grep -q "^NGUONG = 50$" "$f" && grep -q "^SECS = 2520" "$f"' "...LOC_NONG / LOC_SAU / NGUONG, and SECS are filled in (the comments on those lines are dropped)"
-check 'grep -c "^CHE_DO\|^LOC_NONG\|^LOC_SAU\|^NGUONG\|^SECS\|^RUN\|^NET_N" "$f" | grep -q "^7$"' "...exactly one line each (no duplicate assignment)"
-TT_NGUONG=; TT_CHE_DO=; TT_LOC=
+check 'grep -q "^LOC_NONG = 150" "$f" && grep -q "^LOC_SAU = 4000" "$f" && grep -q "^TIEU_CHI = \"0.15:0.2:0.3:0.05\"$" "$f" && grep -q "^SECS = 2520" "$f"' "...LOC_NONG / LOC_SAU / TIEU_CHI, and SECS are filled in (the comments on those lines are dropped)"
+check 'grep -c "^CHE_DO\|^LOC_NONG\|^LOC_SAU\|^TIEU_CHI\|^SECS\|^RUN\|^NET_N" "$f" | grep -q "^7$"' "...exactly one line each (no duplicate assignment)"
+TT_TIEU_CHI=; TT_CHE_DO=; TT_LOC=
 tt_bat_run 12 > /dev/null 2>&1; rc=$?
 f=$T/cell_04_tt$TT_RUN.py
-check '[ $rc = 0 ] && grep -q "^CHE_DO = \"G3,G5\"" "$f" && grep -q "^LOC_NONG = 200" "$f" && grep -q "^LOC_SAU = 8000" "$f" && grep -q "^NGUONG = 70.44$" "$f"' "options never chosen (empty): tt_bat_run falls back to G3,G5 / 200:8000 / 70.44 instead of writing empty values"
+check '[ $rc = 0 ] && grep -q "^CHE_DO = \"G3,G5\"" "$f" && grep -q "^LOC_NONG = 200" "$f" && grep -q "^LOC_SAU = 8000" "$f" && grep -q "^TIEU_CHI = \"0.2:0.25:0.25:0.1\"$" "$f"' "options never chosen (empty): tt_bat_run falls back to G3,G5 / 200:8000 / 0.2:0.25:0.25:0.1 instead of writing empty values"
 rm -f "$TKH/sess"; TD_CO_MAY=0; TT_RUN=; TK=
 td_ranh
 
