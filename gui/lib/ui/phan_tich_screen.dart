@@ -4,14 +4,20 @@ import 'package:flutter/material.dart';
 
 import '../config/launch_config.dart';
 import '../domain/board_state.dart';
+import '../domain/chon_nuoc.dart';
 import '../domain/search_record.dart';
 import '../domain/uci_move.dart';
+import '../engine/engine_service.dart';
 import '../engine/native_ffi_engine.dart';
 import '../engine/phan_tich.dart';
 import 'board_view.dart';
 
 /// Màn "Phân tích": chạy MCTS độc lập ở một thế (thế sau [moves] tính từ [startFen]) bằng mạng của [pt], rồi đi xuống
 /// cây tìm kiếm để xem lượt thăm chia vào đâu. Cây còn nguyên tới khi tìm thế khác; "Tìm thêm" cộng lượt vào cùng cây.
+///
+/// Cũng là bàn phân tích tự do (như phân tích trên chess.com): chạm / kéo một quân trên bàn để đi THỬ một nước bất kỳ
+/// (không cần là nước trong cây tìm kiếm), rồi bấm "Tìm mới" để chạy MCTS ở thế sau nước đó. Các nước đi thử xếp thành một
+/// đường nối tiếp từ thế của ván ([moves]); bấm một nước trong đường đó để quay lại thế ấy, hoặc "Lùi một nước".
 class PhanTichScreen extends StatefulWidget {
   final PhanTich pt;
   final String startFen;
@@ -26,6 +32,10 @@ class PhanTichScreen extends StatefulWidget {
   /// Nước ván đã đi tiếp từ thế này (null ở cuối ván).
   final String? nextPlayed;
 
+  /// Dựng engine chỉ-luật-cờ cho bộ luật đã cho (để dựng bàn và liệt kê nước hợp lệ); null = engine thật (NativeFfiEngine).
+  /// Chỉ để kiểm thử.
+  final EngineService Function(int ruleSet)? rulesFactory;
+
   const PhanTichScreen({
     super.key,
     required this.pt,
@@ -34,6 +44,7 @@ class PhanTichScreen extends StatefulWidget {
     required this.title,
     this.record,
     this.nextPlayed,
+    this.rulesFactory,
   });
 
   @override
@@ -51,13 +62,23 @@ class _PhanTichScreenState extends State<PhanTichScreen> {
   List<String> _path = [];
   NutCay? _node;
 
-  /// Engine chỉ luật cờ để dựng FEN của nút đang xem (engine phân tích đang giữ cây, không đặt thế khác lên nó được).
-  NativeFfiEngine? _rules;
-  final Map<String, String> _fenCache = {};
+  /// Các nước người xem đi thử, nối tiếp sau [PhanTichScreen.moves]; thế gốc của cây = thế sau cả đường này.
+  List<String> _line = [];
+  bool _autoSearch = false;
+
+  /// Engine chỉ luật cờ để dựng FEN + nước hợp lệ của thế đang xem (engine phân tích đang giữ cây, không đặt thế khác lên nó được).
+  EngineService? _rules;
+  Future<void> _boardQueue = Future.value();
+  final Map<String, ({String fen, List<String> legal})> _posCache = {};
   BoardState? _board;
   Set<int> _lastMove = const {};
+  final ChonNuoc _chon = ChonNuoc();
+  String? _readyKey; // khoá thế mà bàn + nước hợp lệ đang hiện đã dựng xong
 
-  String get _rootCmd => PhanTich.positionCmd(widget.startFen, widget.moves);
+  List<String> get _base => [...widget.moves, ..._line];
+  String get _posKey => [..._line, ..._path].join(' ');
+  String get _rootCmd => PhanTich.positionCmd(widget.startFen, _base);
+  bool get _atGamePosition => _line.isEmpty && _path.isEmpty;
 
   @override
   void initState() {
@@ -80,7 +101,7 @@ class _PhanTichScreenState extends State<PhanTichScreen> {
       _progress = const TienDoTim(0, 0);
     });
     try {
-      final r = await widget.pt.tim(widget.startFen, widget.moves, _nodes,
+      final r = await widget.pt.tim(widget.startFen, _base, _nodes,
           fresh: fresh, onProgress: (p) { if (mounted) setState(() => _progress = p); });
       if (!mounted) return;
       setState(() => _progress = r);
@@ -115,29 +136,130 @@ class _PhanTichScreenState extends State<PhanTichScreen> {
     }
   }
 
-  Future<void> _showBoard() async {
-    final key = _path.join(' ');
+  Future<void> _showBoard() {
+    final key = _posKey;
+    // Một yêu cầu một lúc: engine luật cờ chỉ có một ván, các yêu cầu chồng nhau sẽ giẫm lên nhau.
+    return _boardQueue = _boardQueue.then((_) => _dungBan(key));
+  }
+
+  Future<void> _dungBan(String key) async {
+    if (!mounted || key != _posKey) return;
     try {
-      var fen = _fenCache[key];
-      if (fen == null) {
-        final r = _rules ??= NativeFfiEngine(const LaunchConfig(enginePath: ''), rulesOnly: true, ruleSet: widget.pt.ruleSet);
+      var p = _posCache[key];
+      if (p == null) {
+        final r = _rules ??= widget.rulesFactory?.call(widget.pt.ruleSet) ??
+            NativeFfiEngine(const LaunchConfig(enginePath: ''), rulesOnly: true, ruleSet: widget.pt.ruleSet);
         await r.start();
         await r.newGame(fen: widget.startFen);
-        for (final m in [...widget.moves, ..._path]) {
+        for (final m in [...widget.moves, ..._line, ..._path]) {
           await r.applyMove(m);
         }
-        fen = await r.currentFen();
-        _fenCache[key] = fen;
+        p = (fen: await r.currentFen(), legal: await r.legalMoves());
+        _posCache[key] = p;
       }
-      if (!mounted || key != _path.join(' ')) return;
-      final all = [...widget.moves, ..._path];
+      if (!mounted || key != _posKey) return;
+      final all = [...widget.moves, ..._line, ..._path];
       final mv = all.isEmpty ? null : UciMove.tryParse(all.last);
       setState(() {
-        _board = BoardState.fromFen(fen!);
+        _board = BoardState.fromFen(p!.fen);
+        _chon.reset(_board!, p.legal);
+        _readyKey = key;
         _lastMove = mv == null ? const {} : {mv.from.flat, mv.to.flat};
       });
     } catch (_) {
       // bàn cờ chỉ để nhìn: lỗi dựng FEN không chặn phân tích
+    }
+  }
+
+  /// Bàn đã dựng xong cho thế đang xem (khác lúc vừa đổi thế, đang chờ engine luật cờ).
+  bool get _boardReady => _board != null && _readyKey == _posKey;
+
+  // --- đi thử nước trên bàn ---
+
+  void _afterTouch() => setState(() {});
+
+  void _tapSquare(int r, int f) {
+    if (_busy || !_boardReady) return;
+    final uci = _chon.tap(r, f);
+    if (uci != null) {
+      _userMove(uci);
+    } else {
+      _afterTouch();
+    }
+  }
+
+  bool _beginDrag(int r, int f) {
+    if (_busy || !_boardReady) return false;
+    final ok = _chon.beginDrag(r, f);
+    _afterTouch();
+    return ok;
+  }
+
+  void _endDrag(int r, int f) {
+    final uci = _chon.endDrag(r, f);
+    if (uci != null) {
+      _userMove(uci);
+    } else {
+      _afterTouch();
+    }
+  }
+
+  void _cancelDrag() {
+    _chon.clear();
+    _afterTouch();
+  }
+
+  void _pickPromotion(String letter) {
+    final uci = _chon.choosePromotion(letter);
+    if (uci != null) {
+      _userMove(uci);
+    } else {
+      _afterTouch();
+    }
+  }
+
+  /// Người xem đi nước [uci] từ thế đang xem. Nước đó đã là một nút có lượt thăm của cây thì đi xuống nút ấy; không thì
+  /// đây là nước ngoài cây: thế mới thành thế gốc để tìm lại ("Tìm mới"; cây cũ không còn thuộc thế đang xem).
+  void _userMove(String uci) {
+    final n = _node;
+    if (n != null && n.children.any((c) => c.move == uci && c.n > 0 && !c.terminal)) {
+      _open([..._path, uci]);
+      return;
+    }
+    setState(() {
+      _line = [..._line, ..._path, uci];
+      _path = [];
+      _node = null;
+      _progress = null;
+      _error = null;
+      _chon.clear();
+    });
+    _showBoard();
+    if (_autoSearch) _search(fresh: true);
+  }
+
+  /// Quay về thế sau [n] nước đi thử đầu tiên (0 = thế của ván). Cây hiện có còn dùng được nếu nó đúng là của thế đó.
+  void _setLine(int n) {
+    if (_busy) return;
+    setState(() {
+      _line = _line.sublist(0, n);
+      _path = [];
+      _node = null;
+      _progress = null;
+      _error = null;
+      _chon.clear();
+    });
+    _showBoard();
+    if (widget.pt.treePosition == _rootCmd) _open(const []);
+  }
+
+  /// Lùi một nước: đang đi sâu trong cây thì lên một nút, không thì bỏ nước đi thử cuối.
+  void _undo() {
+    if (_busy) return;
+    if (_path.isNotEmpty) {
+      _open(_path.sublist(0, _path.length - 1));
+    } else if (_line.isNotEmpty) {
+      _setLine(_line.length - 1);
     }
   }
 
@@ -164,7 +286,20 @@ class _PhanTichScreenState extends State<PhanTichScreen> {
             : SizedBox(
                 width: boardSide,
                 height: boardSide,
-                child: BoardView(board: _board!, lastMoveFlats: _lastMove),
+                child: BoardView(
+                  board: _board!,
+                  lastMoveFlats: _lastMove,
+                  selectedFlat: _chon.selected?.flat,
+                  targetFlats: _chon.targets,
+                  onTapSquare: _tapSquare,
+                  promoSquare: _chon.promoSquare,
+                  promoOptions: _chon.promoOptions,
+                  playerIsWhite: _whiteToMove,
+                  onPickPromotion: _pickPromotion,
+                  onDragStart: _beginDrag,
+                  onDragEnd: _endDrag,
+                  onDragCancel: _cancelDrag,
+                ),
               );
         final panel = ListView(
           padding: const EdgeInsets.all(12),
@@ -172,6 +307,7 @@ class _PhanTichScreenState extends State<PhanTichScreen> {
             Text(widget.title, style: const TextStyle(color: Colors.white70)),
             const SizedBox(height: 8),
             _controls(),
+            _lineBar(),
             if (p != null)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
@@ -201,7 +337,11 @@ class _PhanTichScreenState extends State<PhanTichScreen> {
               const SizedBox(height: 6),
               _children(node),
             ] else if (!_busy)
-              const Text('Chưa có cây cho thế này: chọn số lượt rồi bấm "Tìm mới".', style: TextStyle(color: Colors.white54)),
+              Text(
+                _boardReady && _chon.noMoves
+                    ? 'Thế này không còn nước đi hợp lệ (ván đã kết thúc): không tìm được.'
+                    : 'Chưa có cây cho thế này: chọn số lượt rồi bấm "Tìm mới".',
+                style: const TextStyle(color: Colors.white54)),
           ],
         );
         if (wide) {
@@ -230,10 +370,51 @@ class _PhanTichScreenState extends State<PhanTichScreen> {
           items: [for (final n in _choices) DropdownMenuItem(value: n, child: Text('$n lượt'))],
           onChanged: _busy ? null : (v) => setState(() => _nodes = v ?? _nodes),
         ),
-        FilledButton(onPressed: _busy ? null : () => _search(fresh: true), child: const Text('Tìm mới')),
+        FilledButton(onPressed: _busy || _chon.noMoves ? null : () => _search(fresh: true), child: const Text('Tìm mới')),
         OutlinedButton(onPressed: _busy || !hasTree ? null : () => _search(fresh: false), child: Text('Tìm thêm $_nodes')),
         if (_busy) TextButton(onPressed: widget.pt.dung, child: const Text('Dừng')),
+        OutlinedButton.icon(
+          onPressed: _busy || _atGamePosition || (_path.isEmpty && _line.isEmpty) ? null : _undo,
+          icon: const Icon(Icons.undo, size: 18),
+          label: const Text('Lùi một nước'),
+        ),
+        FilterChip(
+          label: const Text('Tự tìm sau mỗi nước tôi đi'),
+          selected: _autoSearch,
+          onSelected: (v) => setState(() => _autoSearch = v),
+        ),
       ],
+    );
+  }
+
+  /// Hướng dẫn đi thử, và đường các nước người xem đã đi thử (bấm một nước để quay lại thế ngay sau nó).
+  Widget _lineBar() {
+    if (_line.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.only(top: 8),
+        child: Text(
+          'Muốn thử một nước: chạm quân trên bàn rồi chạm ô đích (hoặc kéo quân). Nước đó thành thế mới; bấm "Tìm mới" để chạy MCTS ở thế đó.',
+          style: TextStyle(color: Colors.white54, fontSize: 12),
+        ),
+      );
+    }
+    final chips = <Widget>[
+      ActionChip(label: const Text('Thế của ván'), onPressed: _busy ? null : () => _setLine(0)),
+    ];
+    for (var i = 0; i < _line.length; i++) {
+      chips.add(ActionChip(
+        label: Text(_line[i]),
+        backgroundColor: const Color(0x334FC3F7),
+        onPressed: _busy || (i == _line.length - 1 && _path.isEmpty) ? null : () => _setLine(i + 1),
+      ));
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('Các nước bạn đã đi thử từ thế của ván:', style: TextStyle(color: Colors.white70, fontSize: 12)),
+        const SizedBox(height: 4),
+        Wrap(spacing: 4, runSpacing: 4, children: chips),
+      ]),
     );
   }
 
@@ -253,7 +434,7 @@ class _PhanTichScreenState extends State<PhanTichScreen> {
   static const _mono = TextStyle(fontFamily: 'monospace', fontSize: 14, color: Colors.white, height: 1.3);
 
   Widget _children(NutCay node) {
-    final rec = _path.isEmpty ? widget.record : null;
+    final rec = _atGamePosition ? widget.record : null;
     final recN = <String, int>{};
     int? recTotal;
     if (rec != null) {
@@ -279,7 +460,7 @@ class _PhanTichScreenState extends State<PhanTichScreen> {
           onTap: c.terminal ? null : () => _open([..._path, c.move]),
           child: Container(
             width: double.infinity,
-            color: _path.isEmpty && c.move == widget.nextPlayed ? const Color(0x33FFC107) : null,
+            color: _atGamePosition && c.move == widget.nextPlayed ? const Color(0x33FFC107) : null,
             padding: const EdgeInsets.symmetric(vertical: 3),
             child: FittedBox(
               fit: BoxFit.scaleDown,
@@ -303,7 +484,7 @@ class _PhanTichScreenState extends State<PhanTichScreen> {
         '${unvisited > 0 ? '$unvisited nước chưa được thăm. ' : ''}Chạm một nước để đi xuống. Q theo phía Trắng; P = prior trong cây '
         '(không nhiễu); %N = phần lượt của nút này.'
         '${rec != null ? ' %N ghi = tỉ lệ lượt thăm trong dữ liệu huấn luyện ở cùng thế (có nhiễu, ${recTotal ?? '?'} lượt).' : ''}'
-        '${widget.nextPlayed != null && _path.isEmpty ? ' Dòng tô vàng = nước ván đã đi (${widget.nextPlayed}).' : ''}',
+        '${widget.nextPlayed != null && _atGamePosition ? ' Dòng tô vàng = nước ván đã đi (${widget.nextPlayed}).' : ''}',
         style: const TextStyle(color: Colors.white54, fontSize: 12),
       ),
     ]);
