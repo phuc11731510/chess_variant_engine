@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import '../data/thien_tai.dart';
+
 /// Một ván trong thư mục xem lại (`--replay-dir`): một dòng của `chi_muc.tsv`.
 class ReplayEntry {
   /// Số thứ tự của ván trong nguồn dữ liệu (cột `so`).
@@ -27,6 +29,9 @@ class ReplayEntry {
   /// theo ván mãi mãi và khớp tên gói trên điện thoại.
   final String label;
 
+  /// Ván của gói "thế thiên tài" (null = ván thường): dấu hiệu `!!` / `!` của ván này, xem [marks].
+  final ThienTaiGame? tt;
+
   const ReplayEntry({
     required this.id,
     required this.file,
@@ -37,7 +42,11 @@ class ReplayEntry {
     required this.reason,
     required this.note,
     this.label = '',
+    this.tt,
   });
+
+  /// Dấu hiệu `!!` / `!` của ván (rỗng với ván thường), theo thế.
+  List<ThienTaiMark> get marks => tt?.marks ?? const [];
 
   /// Cách gọi ván trên màn hình: nhãn cố định nếu có, không thì `#<id>`.
   String get tag => label.isEmpty ? '#$id' : label;
@@ -52,6 +61,20 @@ class ReplayEntry {
     reason: reason,
     note: note,
     label: l,
+    tt: tt,
+  );
+
+  ReplayEntry withThienTai(ThienTaiGame? g) => ReplayEntry(
+    id: id,
+    file: file,
+    plies: plies,
+    result: result,
+    whitePieces: whitePieces,
+    blackPieces: blackPieces,
+    reason: reason,
+    note: note,
+    label: label,
+    tt: g,
   );
 
   int get pieces => whitePieces + blackPieces;
@@ -130,9 +153,13 @@ class ReplayLibrary {
     }
     if (out.isEmpty) throw FormatException('$indexName không có ván nào');
     final labels = _readLabels(dir);
-    final entries = labels.isEmpty
+    final marks = readMarksCache(dir);
+    final entries = labels.isEmpty && marks.isEmpty
         ? out
-        : [for (final e in out) e.withLabel(labels[e.id] ?? '')];
+        : [
+            for (final e in out)
+              (labels.isEmpty ? e : e.withLabel(labels[e.id] ?? '')).withThienTai(marks[e.id]),
+          ];
     return ReplayLibrary(dir, entries, prepare: prepare);
   }
 
@@ -148,9 +175,11 @@ class ReplayLibrary {
   }
 
   /// Nhãn theo từng dòng `<đường dẫn gói>\t<thành viên>` của `nguon.txt` (dòng thứ i = ván số i): gói của vòng lặp liên tục
-  /// `goi_<số>_n<đời>_<ván>_<thế>.zip` cho nhãn `<số>.<thứ tự trong gói, từ 1>`; nguồn khác không có nhãn.
+  /// `goi_<số>_n<đời>_<ván>_<thế>.zip` cho nhãn `<số>.<thứ tự trong gói, từ 1>`; gói thế thiên tài `tt_*.zip` cho nhãn
+  /// `<tháng><ngày>-<số ván của lần chạy>` (vd 1209-17, từ mã ván `<mã lần chạy 10 chữ số>-<số>`); nguồn khác không có nhãn.
   static Map<int, String> labelsFromSources(Iterable<String> lines) {
     final re = RegExp(r'^goi_(\d+)_n\d+_\d+_\d+\.zip$');
+    final ttId = RegExp(r'^(\d{4})\d{6}-(\d+)$');
     final out = <int, String>{};
     String? lastPath;
     var k = 0;
@@ -165,8 +194,14 @@ class ReplayLibrary {
         k = 0;
       }
       k++;
-      final m = re.firstMatch(path.split(RegExp(r'[\\/]')).last);
+      final packName = path.split(RegExp(r'[\\/]')).last;
+      final m = re.firstMatch(packName);
       if (m != null) out[i] = '${int.parse(m.group(1)!)}.$k';
+      if (packName.startsWith('tt_') && tab >= 0) {
+        final id = l.substring(tab + 1).split('/').last.replaceAll(RegExp(r'\.xz$'), '');
+        final t = ttId.firstMatch(id);
+        if (t != null) out[i] = '${t.group(1)}-${int.parse(t.group(2)!)}';
+      }
     }
     return out;
   }

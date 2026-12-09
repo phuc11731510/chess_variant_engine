@@ -8,7 +8,8 @@ enum GameSort {
   shortest('Ít nửa nước nhất'),
   longest('Nhiều nửa nước nhất'),
   mostPieces('Nhiều quân còn lại nhất'),
-  fewestPieces('Ít quân còn lại nhất');
+  fewestPieces('Ít quân còn lại nhất'),
+  mostMarks('Nhiều thế !! / ! nhất');
 
   final String label;
   const GameSort(this.label);
@@ -42,6 +43,7 @@ class GamePickerState extends State<GamePicker> {
 
   String _result = 'all'; // all | W | B | D
   String _reason = 'all';
+  String _mark = 'all'; // all | bb (có thế !!) | b (có thế !), chỉ với ván của gói thế thiên tài
   int _minPieces = 0;
   GameSort _sort = GameSort.id;
   final ScrollController _sc = ScrollController();
@@ -57,6 +59,8 @@ class GamePickerState extends State<GamePicker> {
     final out = widget.library.entries.where((e) {
       if (_result != 'all' && e.result != _result) return false;
       if (_reason != 'all' && e.reason != _reason) return false;
+      if (_mark == 'bb' && !e.marks.any((m) => m.brilliant)) return false;
+      if (_mark == 'b' && !e.marks.any((m) => !m.brilliant)) return false;
       return e.pieces >= _minPieces;
     }).toList();
     int byId(ReplayEntry a, ReplayEntry b) => a.id.compareTo(b.id);
@@ -71,6 +75,14 @@ class GamePickerState extends State<GamePicker> {
         out.sort((a, b) => a.pieces != b.pieces ? b.pieces.compareTo(a.pieces) : byId(a, b));
       case GameSort.fewestPieces:
         out.sort((a, b) => a.pieces != b.pieces ? a.pieces.compareTo(b.pieces) : byId(a, b));
+      case GameSort.mostMarks:
+        // Nhiều thế !! trước, rồi nhiều dấu hiệu hơn, rồi thứ tự trong dữ liệu.
+        int bb(ReplayEntry e) => e.tt?.brilliantCount ?? 0;
+        out.sort((a, b) {
+          if (bb(a) != bb(b)) return bb(b).compareTo(bb(a));
+          if (a.marks.length != b.marks.length) return b.marks.length.compareTo(a.marks.length);
+          return byId(a, b);
+        });
     }
     return out;
   }
@@ -159,6 +171,10 @@ class GamePickerState extends State<GamePicker> {
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(color: Colors.white70, fontSize: 12)),
                 ),
+                if (e.marks.isNotEmpty) ...[
+                  const SizedBox(width: 6),
+                  _marksBadge(e),
+                ],
                 if (e.note.isNotEmpty) ...[
                   const SizedBox(width: 6),
                   Tooltip(
@@ -181,8 +197,25 @@ class GamePickerState extends State<GamePicker> {
     );
   }
 
+  /// Số thế `!!` (vàng) và `!` (xanh) của một ván thế thiên tài, cạnh kết quả.
+  Widget _marksBadge(ReplayEntry e) {
+    final hai = e.tt?.brilliantCount ?? 0, mot = e.marks.length - hai;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (hai > 0)
+          Text('!!×$hai', style: const TextStyle(color: Color(0xFFFFD54F), fontSize: 12, fontWeight: FontWeight.bold)),
+        if (hai > 0 && mot > 0) const SizedBox(width: 4),
+        if (mot > 0)
+          Text('!×$mot', style: const TextStyle(color: Color(0xFF4DD0E1), fontSize: 12, fontWeight: FontWeight.bold)),
+      ],
+    );
+  }
+
   /// Giải thích số ván khi các ván có nhãn cố định theo gói (số đứng đầu dòng, vd 992.8).
-  static String _legend(ReplayLibrary lib) => lib.entries.any((e) => e.label.isNotEmpty)
+  static String _legend(ReplayLibrary lib) => lib.entries.any((e) => e.tt != null)
+      ? '\nSố ván = <tháng><ngày>-<số ván của lần chạy>; !!×n = n thế có nước thiên tài, !×n = n thế có nước hay'
+      : lib.entries.any((e) => e.label.isNotEmpty)
       ? '\nSố ván = <số gói>.<thứ tự trong gói>: 992.8 là ván thứ 8 của gói goi_00992_...zip'
       : '';
 
@@ -192,6 +225,7 @@ class GamePickerState extends State<GamePicker> {
     final lib = widget.library;
     final reasons = <String>{for (final e in lib.entries) e.reason}.toList()..sort();
     final maxPieces = lib.maxPieces;
+    final hasMarks = lib.entries.any((e) => e.marks.isNotEmpty);
     return Container(
       color: const Color(0xFF262421),
       child: Column(
@@ -217,6 +251,19 @@ class GamePickerState extends State<GamePicker> {
               ],
             ),
           ),
+          if (hasMarks)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  _chip('Mọi thế', _mark == 'all', () => setState(() => _mark = 'all')),
+                  _chip('Có thế !!', _mark == 'bb', () => setState(() => _mark = 'bb')),
+                  _chip('Có thế !', _mark == 'b', () => setState(() => _mark = 'b')),
+                ],
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
             child: Row(
@@ -249,11 +296,12 @@ class GamePickerState extends State<GamePicker> {
                   child: DropdownButton<GameSort>(
                     isExpanded: true,
                     isDense: true,
-                    value: _sort,
+                    value: _sort == GameSort.mostMarks && !hasMarks ? GameSort.id : _sort,
                     dropdownColor: const Color(0xFF34322F),
                     style: const TextStyle(color: Colors.white70, fontSize: 12),
                     items: [
-                      for (final s in GameSort.values) DropdownMenuItem(value: s, child: Text(s.label)),
+                      for (final s in GameSort.values)
+                        if (s != GameSort.mostMarks || hasMarks) DropdownMenuItem(value: s, child: Text(s.label)),
                     ],
                     onChanged: (v) => setState(() => _sort = v ?? GameSort.id),
                   ),
