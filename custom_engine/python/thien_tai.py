@@ -733,8 +733,8 @@ def chay(a):
                 con = het - time.time()
                 gv = q.giay_van
                 cho = q.cho_xu_ly()
-                if gv > 0 and cho > a.luong * 2:
-                    time.sleep(2)                          # hang doi con nhieu viec: chua sinh them
+                if cho > a.luong * 2:
+                    time.sleep(2)                          # hang doi con nhieu viec: chua sinh them (ke ca luc chua biet gv: van dau mat ~3 phut moi quet xong)
                     continue
                 if gv > 0:
                     kip = int((con - 60) * a.luong / gv) - cho   # so van con quet kip truoc khi het gio
