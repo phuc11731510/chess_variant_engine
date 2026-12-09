@@ -310,7 +310,7 @@ class _BoardScreenState extends State<BoardScreen> {
   static const _markBarHeight = 80.0;
 
   /// Thanh dấu hiệu của ván thế thiên tài (trên thanh nước đi): nút nhảy tới dấu hiệu trước / sau, và khi bàn đang ở thế có dấu hiệu
-  /// thì nói rõ nước nào được gắn `!!` / `!` (ô đi / đến của nước đó được tô trên bàn). Null với ván thường.
+  /// thì nói rõ nước nào được gắn `!!` / `!` (bằng chữ; bàn vẫn tô nước vừa đi của ván như mọi thế khác). Null với ván thường.
   Widget? _markBar() {
     final ms = _marks;
     if (ms.isEmpty) return null;
@@ -326,11 +326,11 @@ class _BoardScreenState extends State<BoardScreen> {
       detail = null;
     } else if (here.brilliant) {
       detail =
-          'Nước thiên tài (ô được tô): ${here.a8k} — tìm sâu chọn ${here.a8k} (khi tìm nông được ${here.n200A8k} lượt, '
+          'Nước thiên tài: ${here.a8k} — tìm sâu chọn ${here.a8k} (khi tìm nông được ${here.n200A8k} lượt, '
           'prior thô ${(here.pA8k * 100).toStringAsFixed(1)}%), tìm nông chọn ${here.a200}, prior thô chọn ${here.a1}';
     } else {
       detail =
-          'Nước hay (ô được tô): ${here.a8k} — cả tìm nông lẫn tìm sâu đều chọn ${here.a8k}, prior thô chọn ${here.a1} '
+          'Nước hay: ${here.a8k} — cả tìm nông lẫn tìm sâu đều chọn ${here.a8k}, prior thô chọn ${here.a1} '
           '(prior thô của ${here.a8k}: ${(here.pA8k * 100).toStringAsFixed(1)}%)';
     }
     final color = here == null
@@ -862,10 +862,8 @@ class _BoardScreenState extends State<BoardScreen> {
                               flipped: flipped,
                               selectedFlat: controller.selected?.flat,
                               targetFlats: controller.targets,
-                              // Thế có dấu hiệu: tô ô đi / đến của nước thiên tài (nước hay) thay cho nước vừa đi.
-                              lastMoveFlats: (_markHere?.a8kFlats.isNotEmpty ?? false)
-                                  ? _markHere!.a8kFlats
-                                  : controller.shownLastMoveFlats,
+                              // Mọi thế (kể cả thế có dấu hiệu) tô nước vừa đi của ván; nước thiên tài / nước hay đọc ở dòng chữ dưới thanh dấu hiệu.
+                              lastMoveFlats: controller.shownLastMoveFlats,
                               onTapSquare: controller.onTapSquare,
                               promoSquare: controller.promoSquare,
                               promoOptions: controller.promoOptions,

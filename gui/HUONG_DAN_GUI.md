@@ -338,6 +338,12 @@ trình (`libfairyzero.so` + `libonnxruntime.so` 1.18), không cần máy tính.
   KHÔNG nhiễu; "Tìm thêm" cộng lượt vào cùng cây (ReuseTree). Xem cây: lệnh engine `tree <đường đi>` trả các con của một nút
   (N, P, Q, D), chạm một nước để đi xuống, đường dẫn phía trên để quay lên, bàn cờ nhỏ hiện thế của nút. Ở tầng gốc, cột
   "%N ghi" = tỉ lệ lượt thăm trong dữ liệu huấn luyện ở cùng thế, dòng tô vàng = nước ván đã đi.
+  **Đi thử nước (2026-12-09):** bàn trong màn Phân tích chơi được như bàn phân tích của chess.com: chạm quân rồi chạm ô đích (hoặc kéo; có bảng phong cấp, kể cả tầng
+  phong tuỳ chọn) để đi một nước BẤT KỲ, kể cả nước ngoài cây. Nước đó thành thế mới; bấm "Tìm mới" để chạy MCTS ở đúng thế đó (bật "Tự tìm sau mỗi nước tôi đi" thì tìm luôn).
+  Các nước thử xếp thành một đường nối tiếp từ thế của ván (chip "Các nước bạn đã đi thử"): bấm một chip để quay lại thế ngay sau nó, "Thế của ván" để bỏ hết, "Lùi một nước"
+  để lùi từng bước (đang đi sâu trong cây thì lùi lên một nút). Nước thử trùng một nút đã có lượt thăm của cây hiện tại thì app chỉ đi xuống nút đó, không thêm vào đường thử.
+  Quay lại một thế mà engine còn giữ cây của nó thì cây hiện lại, không phải tìm lại. Thế hết nước đi hợp lệ (ván kết thúc) thì không tìm. Mã: `lib/domain/chon_nuoc.dart`
+  (chọn nước, dùng cho màn Phân tích), `lib/ui/phan_tich_screen.dart`; thử: `test/phan_tich_di_thu_test.dart`.
 - **GPU (2026-11-27).** App chạy mạng trên GPU (TFLite / LiteRT 1.4.2 + GPU delegate qua OpenCL, FP16, lô 16), không được thì
   tự lùi về CPU (ONNX Runtime); tiêu đề màn Phân tích và nút mạng ghi `GPU` / `CPU`. Mạng GPU `gen<N>/gpu_b16.tflite` (~22 MB)
   tạo lúc tải, hoặc lần dùng đầu tiên với mạng tải trước đó, từ `trong_so.bin` (không cần `.pt`): khung
@@ -410,8 +416,9 @@ Cửa sổ Termux `fz` → `b` (xem `custom_engine/HUONG_DAN_TERMUX.md` mục 9.
 `Download/FairyZero/thien_tai/goi/tt_<run>_<offset>.zip`. App xem ván (`vn.fairyzero.xem`) có thêm thẻ **Thế thiên tài** ở màn hình đầu (chỉ hiện khi đã có gói); xem ván của vòng lặp fz và tải về như cũ, không đổi.
 
 - **Xem cả ván, có dấu hiệu:** mở một ván thì app tới thẳng thế có dấu hiệu đầu tiên. Thanh nước đi có **viền vàng (`!!`) hoặc xanh (`!`)** ở nước đi từ thế đó; thanh dấu hiệu phía trên nói rõ
-  nước nào được gắn (ô đi / đến của nó được tô trên bàn), nước tìm nông và prior thô chọn nước nào, prior thô của nước đó, và hơn nước đối thủ bao nhiêu Elo. Nút ⏮ / ⏭ (phím **M** / **Shift+M**) nhảy giữa các thế có dấu hiệu.
-  Nước thiên tài là nước tìm sâu (8000 lượt) chọn, **không nhất thiết là nước ván đã đi**; vì thế bàn tô nước đó, còn quân cờ vẫn đi tiếp theo ván.
+  nước nào được gắn (đọc bằng chữ ở dòng đó; bàn vẫn tô nước vừa đi của ván như mọi thế khác), nước tìm nông và prior thô chọn nước nào, prior thô của nước đó, và hơn nước đối thủ bao nhiêu Elo. Nút ⏮ / ⏭ (phím **M** / **Shift+M**) nhảy giữa các thế có dấu hiệu.
+  Nước thiên tài là nước tìm sâu (8000 lượt) chọn, **không nhất thiết là nước ván đã đi**; vì thế nó chỉ được nói bằng chữ (không tô lên bàn), còn quân cờ vẫn đi tiếp theo ván.
+  Muốn thử nước đó trên bàn thì mở Phân tích ở thế này rồi đi nước ấy.
 - **Bảng chọn ván:** mỗi ván hiện số thế `!!×n` / `!×n`, có bộ lọc "Có thế !!" và cách sắp "Nhiều thế !! / ! nhất". Số ván là `<tháng><ngày>-<số thứ tự của lần chạy>` (vd `1209-7`).
 - **Màn quản lý** (bấm thẻ): danh sách gói, mở rộng từng gói để xem từng ván, **Xem tất cả / Xem các gói đã chọn / Xem cả gói**, **Gom** các gói đã chọn thành MỘT gói, **Xoá** gói, xoá từng ván.
   - **Gom ảnh hưởng tới tệp thật:** gói mới `tt_gop_<giờ>.zip` được ghi (chép nguyên byte từng ván, ván trùng giữ một bản, dấu hiệu hợp lại), **đọc lại kiểm đủ ván**, rồi mới xoá các gói cũ khỏi bộ nhớ; gói hỏng / có tệp lạ được để nguyên. Hỏi lại trước khi làm.
