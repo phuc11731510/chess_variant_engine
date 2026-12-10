@@ -73,7 +73,7 @@ def main():
     ck = tt.lenh_sinh("100:3000:40", 6, "n.fzw", "fzcuda", "r", "s", "")
     check(arg(ck, "--visits") == "3000" and arg(ck, "--fast-visits") == "100" and arg(ck, "--fast-prob") == "0.6",
           f"100:3000:40 -> 3000 luot, nong 100, 40% nuoc sau = fast-prob 0.6 (nhan {arg(ck, '--fast-prob')})")
-    check(arg(ck, "--fast-cpuct") == "1.5" and arg(ck, "--fast-noise-eps") == "0" and arg(ck, "--noise-epsilon") == "0", "...nuoc nong cpuct 1,5, khong nhieu")
+    check(arg(ck, "--fast-cpuct") == "1.5" and arg(ck, "--fast-noise-eps") == "0" and arg(ck, "--noise-epsilon") == "0.25", "...nuoc nong cpuct 1,5, khong nhieu; nuoc sau co nhieu eps 0,25")
     c100 = tt.lenh_sinh("400:400:100", 2, "n", "cuda", "r", "s", "")
     check(arg(c100, "--visits") == "400" and "--fast-visits" not in c100 and arg(c100, "--fast-prob") == "0", "100% nuoc sau: mot muc luot, khong PCR")
     c0 = tt.lenh_sinh("50:9000:0", 2, "n", "cuda", "r", "s", "")
@@ -111,7 +111,7 @@ def main():
     check(tt.phan_loai(nn, st1, st2, {**tt.TC_MAC_DINH, "dq": 0.01, "dq_nong": 0.01})["nhan"] == "!!", "...ha dq_nong 0,01: !! ")
     check(tt.phan_loai(nn, st1, st2, {**tt.TC_MAC_DINH, "dq": 0.03})["nhan"] is None, "dq 0,03 (tren dq cua the): khong nhan")
 
-    print("[5] chay(): bo sinh 100:3000:40, loc 150/4000, tieu chi 0.15:0.3:20%:0.05")
+    print("[5] chay(): bo sinh 100:3000:40, loc 150/4000, tieu chi 0.15:0.3:20%:0.05:60%")
     with tempfile.TemporaryDirectory() as d:
         goi = []
         thuc = {"run": tt.subprocess.run, "sinh": tt.sinh_the_khoi_dau, "doc": tt.doc_cac_van, "eng": tt.Engine}
@@ -122,14 +122,14 @@ def main():
         os.environ["FAKE_LOG"] = os.path.join(d, "fake.log")
         try:
             a = tt.main(["chay", "--run", "h1", "--mang", "3", "--net", "n.fzw", "--thu-muc", d, "--giay", "156", "--che-do", "100:3000:40",
-                         "--loc-nong", "150", "--loc-sau", "4000", "--tieu-chi", "0.15:0.3:20%:0.05", "--so-van", "2", "--luong", "2"])
+                         "--loc-nong", "150", "--loc-sau", "4000", "--tieu-chi", "0.15:0.3:20%:0.05:60%", "--so-van", "2", "--luong", "2"])
         finally:
             tt.subprocess.run, tt.sinh_the_khoi_dau, tt.doc_cac_van, tt.Engine = thuc["run"], thuc["sinh"], thuc["doc"], thuc["eng"]
             go = [l for l in open(os.environ.pop("FAKE_LOG")).read().splitlines() if l.startswith("go nodes") and l != "go nodes 8"]
         check(a == 0 and goi and arg(goi[0], "--visits") == "3000" and arg(goi[0], "--fast-visits") == "100" and arg(goi[0], "--fast-prob") == "0.6",
               "selfplay duoc goi voi 100:3000:40")
         ti = json.load(open(os.path.join(d, "tien_do.json")))
-        tc5 = {"dq": 0.15, "ti_prior": 0.3, "ti_nong": 0.2, "dq_nong": 0.05}
+        tc5 = {"dq": 0.15, "ti_prior": 0.3, "ti_nong": 0.2, "dq_nong": 0.05, "ti_nong_hay": 0.6}
         check(ti["tieu_chi"] == tc5 and ti["loc"] == [150, 4000] and list(ti["van_sinh"]) == ["N100-S3000-P40"],
               f"tien do ghi tieu chi, so luot loc, ten bo sinh: {ti['tieu_chi']} {ti['loc']} {list(ti['van_sinh'])}")
         check("dq_hist" in ti["thong_ke"] and "dat_tieu_chi" in ti["thong_ke"] and ti["thong_ke"]["dat_tieu_chi"].get("N100-S3000-P40:dq", 0) > 0,
@@ -141,7 +141,7 @@ def main():
         check(set(ti["thong_ke"]["the_quet"]) == {"N100-S3000-P40"}, "thong ke theo ten bo sinh van")
 
     print("[6] dong lenh sai bi tu choi truoc khi chay")
-    for loi in (["--che-do", "G7"], ["--che-do", "200:100:50"], ["--loc-nong", "500", "--loc-sau", "500"], ["--loc-nong", "0"], ["--tieu-chi", "3"], ["--tieu-chi", "0.2:0.2:0.2:0.2:0.2"], ["--tieu-chi", "x"]):
+    for loi in (["--che-do", "G7"], ["--che-do", "200:100:50"], ["--loc-nong", "500", "--loc-sau", "500"], ["--loc-nong", "0"], ["--tieu-chi", "3"], ["--tieu-chi", "0.2:0.2:0.5:0.2:0.2"], ["--tieu-chi", "x"]):
         try:
             tt.main(["chay", "--run", "x", "--mang", "1", "--net", "n", "--thu-muc", os.path.join(tempfile.gettempdir(), "tt_khong_dung"), "--giay", "1"] + loi)
             check(False, f"{loi} phai bi tu choi")

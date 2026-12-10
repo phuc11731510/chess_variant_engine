@@ -12,8 +12,9 @@ import 'package:archive/archive.dart';
 /// Định nghĩa dấu hiệu (do `python/thien_tai.py` gắn, chỉ dùng kết quả tìm kiếm của mạng; từ 9/12/2026 theo Q thực nghiệm, mọi con số
 /// chỉnh được khi chạy `fz` -> b): ở thế sau [ThienTaiMark.ply] nửa nước (tức TRƯỚC nước thứ ply+1 của ván), nước tìm sâu a8k (nhiều
 /// lượt nhất khi tìm sâu) khác nước thô a1 (prior cao nhất), hơn nước đối thủ (nước có Q sâu cao nhất trong {nước nhiều lượt thứ hai khi
-/// tìm sâu, a200 nếu khác a8k}) ít nhất `dq` về Q sâu, và prior(a8k)/prior(a1) <= `ti_prior`: có `!` (nước hay). Có thêm cả ba điều
-/// kiện: a200 khác a8k, a8k chiếm < `ti_nong` lượt khi tìm nông, Q sâu(a8k) - Q nông(a200) >= `dq_nong`: nâng lên `!!` (nước thiên tài).
+/// tìm sâu, a200 nếu khác a8k}) ít nhất `dq` về Q sâu, và prior(a8k)/prior(a1) <= `ti_prior` (điều kiện chung). Qua điều kiện chung và đủ
+/// cả ba: a200 khác a8k, a8k chiếm < `ti_nong` lượt khi tìm nông, Q sâu(a8k) - Q nông(a200) >= `dq_nong` -> `!!` (nước thiên tài).
+/// Không đủ ba điều đó nhưng a8k chiếm < `ti_nong_hay` lượt khi tìm nông -> `!` (nước hay); tìm nông dồn nhiều hơn thế thì không gắn.
 /// Nước a8k KHÔNG nhất thiết là nước ván đã đi (ván chọn nước theo nhiệt độ).
 
 const String thienTaiFolder = 'thien_tai';
@@ -122,7 +123,8 @@ class ThienTaiGame {
   String get mode => _s(info['che_do']);
   double? get threshold => _n(info['nguong'])?.toDouble();
 
-  /// Bốn tiêu chí đã dùng để quét (ván quét từ 9/12/2026): dq, ti_prior, ti_nong, dq_nong; null nếu không có.
+  /// Tiêu chí đã dùng để quét (ván quét từ 9/12/2026): dq, ti_prior, ti_nong, dq_nong, và `ti_nong_hay` (điều kiện riêng của `!`, từ
+  /// 10/12/2026; ván quét trước đó không có); null nếu không có.
   Map<String, double>? get criteria {
     final t = info['tieu_chi'];
     if (t is! Map) return null;
@@ -132,6 +134,8 @@ class ThienTaiGame {
       if (v == null) return null;
       r[k] = v.toDouble();
     }
+    final hay = _n(t['ti_nong_hay']);
+    if (hay != null) r['ti_nong_hay'] = hay.toDouble();
     return r;
   }
 
@@ -141,7 +145,9 @@ class ThienTaiGame {
     String f(double v) => v.toStringAsFixed(v == v.roundToDouble() ? 0 : 2).replaceFirst(RegExp(r'0+$'), '');
     String pct(double v) => '${(v * 100).toStringAsFixed(v * 100 == (v * 100).roundToDouble() ? 0 : 1)}%';
     if (c != null) {
-      return 'ΔQ ≥ ${f(c['dq']!)} · P ≤ ${pct(c['ti_prior']!)} P1 · !!: nông < ${pct(c['ti_nong']!)}, ΔQ nông ≥ ${f(c['dq_nong']!)}';
+      final hay = c['ti_nong_hay'];
+      return 'ΔQ ≥ ${f(c['dq']!)} · P ≤ ${pct(c['ti_prior']!)} P1 · !!: nông < ${pct(c['ti_nong']!)}, ΔQ nông ≥ ${f(c['dq_nong']!)}'
+          '${hay == null || hay >= 1 ? '' : ' · !: nông < ${pct(hay)}'}';
     }
     final t = threshold;
     return t == null ? '' : 'G ≥ ${t.toStringAsFixed(t == t.roundToDouble() ? 0 : 2)}';

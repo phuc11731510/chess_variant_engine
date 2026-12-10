@@ -1,6 +1,6 @@
 # Quet THE THIEN TAI (!!) / NUOC HAY (!) -- o cua cua so "thien tai" (menu fz -> b, `fz thien_tai`, fz_thien_tai.sh)
 # Moi lan chay mot RUN rieng (o tren may ten "04_tt<RUN>", chay nen). Ma nguon: python/thien_tai.py (doc dau tep do: dinh nghia !! / !, cach hoi mang
-# o 1 nut / 200 nut / 8000 nut, hai bo sinh van G3 = 200 vs 200 va G5 = PCR 75% 200 / 25% 8000, cai dat tim kiem = 04l tru nhieu Dirichlet).
+# o 1 nut / 200 nut / 8000 nut, hai bo sinh van G3 = 200 vs 200 va G5 = PCR 75% 200 / 25% 8000, cai dat tim kiem = 04l, sinh van co nhieu Dirichlet nhu huan luyen, quet thi khong nhieu).
 # Cua so tren dien thoai dien ba dong SECS / RUN / NET_N bang sed (nhu 04l), dinh ky tai ket_qua.jsonl ve (python/thien_tai.py lay), roi tra may.
 # Tu chay tay: de nguyen (RUN theo gio, mang = GEN_CURRENT cua o 00, SECS 1 gio).
 # Dung mem: tao tep /content/fz_log/dung_tt_<RUN> -- khong sinh them van, chi quet not cac van da sinh.
@@ -14,7 +14,7 @@ LUONG = 3             # so tien trinh engine quet cung luc (do T4: 1 luong 9,0k 
 ELO_CAT = 70.44       # loai nuoc kem hon nuoc nhieu luot nhat qua chung nay Elo khi BOC nuoc (nhu 04l)
 LOC_NONG = 200       # so luot KHI LOC, tim nong (dieu kien "tim nong cung khong thay": a8k != a200) -- KHAC so luot tim nong luc choi (CHE_DO)
 LOC_SAU = 8000        # so luot KHI LOC, tim sau (nuoc thien tai = nuoc nhieu luot nhat o day)
-TIEU_CHI = "0.2:0.25:0.25:0.1"   # dq:ti_prior:ti_nong:dq_nong de gan nhan !! / ! (cua so tren dien thoai hoi nguoi dung roi dien dong nay; xem dau python/thien_tai.py)
+TIEU_CHI = "0.2:0.25:0.25:0.1:0.75"   # dq:ti_prior:ti_nong:dq_nong:ti_nong_hay de gan nhan !! / ! (cua so tren dien thoai hoi nguoi dung roi dien dong nay; xem dau python/thien_tai.py)
 
 CURRENT_NET = f"/content/gen{NET_N}.{NET_EXT}"
 THU_MUC = f"/content/thien_tai_{RUN}"

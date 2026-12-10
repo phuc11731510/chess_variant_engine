@@ -107,7 +107,7 @@ def main():
     check(k["nhan"] is None and abs(k["ti_prior"] - 0.5) < 1e-9, "P(a8k)/P(a1) = 0,5 > 0,25 -> khong")
     check(tt.phan_loai(nn3, st1, sau, {**tt.TC_MAC_DINH, "ti_prior": 0.5})["nhan"] == "!!", "ti_prior = 0,5 (bang dung) -> nhan")
     check(tt.phan_loai(nn3, st1, sau, {**tt.TC_MAC_DINH, "ti_prior": 0.49})["nhan"] is None, "ti_prior = 0,49 -> khong")
-    # --- ti_nong va dq_nong chi phan biet !! voi !  (cac the nay VAN qua dieu kien chung -> khong roi khoi danh sach)
+    # --- ti_nong va dq_nong chi phan biet !! voi !  (cac the nay < 75% luot nong nen VAN duoc !)
     st1c = [S("a", 100, .1), S("c", 80, .1), S("b", 20, .1)]                     # c chiem 80/200 = 40% luot nong, nhung tim nong chon a
     k = tt.phan_loai(nn, st1c, sau)
     check(k["nhan"] == "!" and k["khac_a200"] is True and abs(k["ti_nong"] - 0.4) < 1e-9, "tim nong suyt chon (40% luot) -> ! chu khong roi khoi danh sach")
@@ -118,8 +118,19 @@ def main():
     check(k["nhan"] == "!" and abs(k["dq_nong"] - 0.05) < 1e-9, "tim nong mu it (dq_nong 0,05 < 0,1) -> !")
     check(tt.phan_loai(nn, st1d, sau, {**tt.TC_MAC_DINH, "dq_nong": 0.04})["nhan"] == "!!", "dq_nong = 0,04 <= 0,05 -> !!")
     check(tt.phan_loai(nn, st1d, sau, {**tt.TC_MAC_DINH, "dq_nong": -2})["nhan"] == "!!", "dq_nong = -2 = bo dieu kien nay")
-    # doi so luot tim nong chi chuyen !! <-> ! (cung mot the van co nhan)
-    check(all(tt.phan_loai(nn, x, sau)["nhan"] in ("!!", "!") for x in (st1, st1b, st1c, st1d)), "moi cach tim nong deu giu the trong danh sach")
+    check(all(tt.phan_loai(nn, x, sau)["nhan"] in ("!!", "!") for x in (st1, st1b, st1c, st1d)), "luot nong cua a8k duoi 75%: the nao cung co nhan")
+    # --- ti_nong_hay: dieu kien RIENG cua ! -- tim nong don tu 75% luot tro len vao a8k thi qua lo, khong gan nhan
+    st1e = [S("c", 160, .4), S("a", 30, .1), S("b", 10, .1)]                     # 80%
+    st1f = [S("c", 150, .4), S("a", 40, .1), S("b", 10, .1)]                     # dung 75%
+    st1g = [S("c", 149, .4), S("a", 41, .1), S("b", 10, .1)]                     # 74,5%
+    k = tt.phan_loai(nn, st1e, sau)
+    check(k["nhan"] is None and abs(k["ti_nong"] - 0.8) < 1e-9 and k["dq"] >= 0.2, "80% luot nong -> khong gan ! (du qua het dieu kien chung)")
+    check(tt.phan_loai(nn, st1f, sau)["nhan"] is None and tt.phan_loai(nn, st1g, sau)["nhan"] == "!", "nguong nghiem ngat: 75% -> khong, 74,5% -> !")
+    check(tt.phan_loai(nn, st1e, sau, {**tt.TC_MAC_DINH, "ti_nong_hay": 0.81})["nhan"] == "!", "ti_nong_hay = 81% -> 80% duoc !")
+    st1h = [S("c", 200, .4), S("a", 0, .1), S("b", 0, .1)]                       # 100% luot nong
+    check(tt.phan_loai(nn, st1h, sau, {**tt.TC_MAC_DINH, "ti_nong_hay": 1.0})["nhan"] == "!" and tt.phan_loai(nn, st1h, sau, {**tt.TC_MAC_DINH, "ti_nong_hay": 0.999})["nhan"] is None,
+          "ti_nong_hay = 100% = bo dieu kien (ke ca khi tim nong don het 100%)")
+    check(tt.phan_loai(nn, st1, sau)["nhan"] == "!!" and tt.phan_loai(nn, st1, sau, {**tt.TC_MAC_DINH, "ti_nong_hay": 0.25})["nhan"] == "!!", "!! khong bi anh huong")
     check(tt.phan_loai({"q": 0, "policy": [("a", 1.0)]}, st1, [S("a", 9, .1)])["ly_do"] == "it_nuoc", "1 nuoc hop le -> it_nuoc")
     check(tt.phan_loai(nn, st1, [S("c", 3000, .6), S("a", 3000, .1), S("b", 500, .2)])["ly_do"] == "hoa_luot", "a8k hoa luot -> hoa_luot")
     check(tt.phan_loai(nn, [S("a", 100, .1), S("b", 100, .1)], [S("c", 5000, .6), S("a", 2000, .1)])["ly_do"] == "hoa_luot", "a200 hoa luot -> hoa_luot")
@@ -127,18 +138,21 @@ def main():
     check(tt.phan_loai(nn, st1, sau, {**tt.TC_MAC_DINH, "dq": 0.6})["nhan"] is None, "dq tuy chinh 0,6 > 0,5 -> khong")
 
     print("[A2] doc_tieu_chi / chuan_tieu_chi")
-    check(tt.doc_tieu_chi("0.2:0.25:25%:0.1") == tt.TC_MAC_DINH and tt.doc_tieu_chi("") == tt.TC_MAC_DINH, "mac dinh 0,2 : 0,25 : 25% : 0,1")
-    check(tt.doc_tieu_chi("0,15:20%::") == {"dq": 0.15, "ti_prior": 0.2, "ti_nong": 0.25, "dq_nong": 0.1}, "dau phay thap phan, o trong = mac dinh, ti_prior nhan %")
+    check(tt.doc_tieu_chi("0.2:0.25:25%:0.1:75%") == tt.TC_MAC_DINH and tt.doc_tieu_chi("") == tt.TC_MAC_DINH and tt.doc_tieu_chi("0.2:0.25:25%:0.1") == tt.TC_MAC_DINH,
+          "mac dinh 0,2 : 0,25 : 25% : 0,1 : 75%; chuoi 4 so kieu cu van doc duoc")
+    check(tt.doc_tieu_chi("0,15:20%::") == {"dq": 0.15, "ti_prior": 0.2, "ti_nong": 0.25, "dq_nong": 0.1, "ti_nong_hay": 0.75}, "dau phay thap phan, o trong = mac dinh, ti_prior nhan %")
+    check(tt.doc_tieu_chi("::::90%")["ti_nong_hay"] == 0.9 and tt.doc_tieu_chi("::::1")["ti_nong_hay"] == 1.0, "o thu nam: 90% / 1")
+    check(tt.doc_tieu_chi("::80%")["ti_nong_hay"] == 0.8 and tt.doc_tieu_chi({"ti_nong": 0.9})["ti_nong_hay"] == 0.9, "bo trong o 5 ma ti_nong > 75% -> lay bang ti_nong")
     check(tt.doc_tieu_chi("0.3") == {**tt.TC_MAC_DINH, "dq": 0.3} and tt.doc_tieu_chi(" 0.3 : 0.1 ")["ti_prior"] == 0.1, "thieu o cuoi / khoang trang")
     check(tt.doc_tieu_chi("::10%:-0.5") == {**tt.TC_MAC_DINH, "ti_nong": 0.1, "dq_nong": -0.5}, "ti_nong 10% = 0,1; dq_nong am duoc")
     check(tt.doc_tieu_chi({"dq": 0.5}) == {**tt.TC_MAC_DINH, "dq": 0.5}, "doc tu dict")
-    for xau in ("3", "-0.1", "0.2:2", "0.2:0.2:1.5", "0.2:0.2:0.2:3", "10%", "0.2:0.2:0.2:0.1:5", "abc", "0.2:x", "nan"):
+    for xau in ("3", "-0.1", "0.2:2", "0.2:0.2:1.5", "0.2:0.2:0.2:3", "10%", "0.2:0.2:0.2:0.1:5", "0.2:0.25:0.5:0.1:0.4", "::::20%", "0.2:0.25:0.25:0.1:0.75:1", "abc", "0.2:x", "nan"):
         try:
             tt.doc_tieu_chi(xau)
             check(False, f"{xau!r} phai bi tu choi")
         except ValueError:
             check(True, f"{xau!r} bi tu choi")
-    check(tt.chuan_tieu_chi(tt.TC_MAC_DINH) == "0.2:0.25:0.25:0.1" and tt.chuan_tieu_chi("0,15:20%") == "0.15:0.2:0.25:0.1", "chuan_tieu_chi")
+    check(tt.chuan_tieu_chi(tt.TC_MAC_DINH) == "0.2:0.25:0.25:0.1:0.75" and tt.chuan_tieu_chi("0,15:20%") == "0.15:0.2:0.25:0.1:0.75", "chuan_tieu_chi")
 
     # ---- B. doc dong ----
     print("[B] doc dong engine")
@@ -312,10 +326,11 @@ def main():
     check(arg(c3, "--visits") == "200" and arg(c3, "--fast-prob") == "0" and "--fast-visits" not in c3, "G3: 200 luot, PCR tat")
     check(arg(c5, "--visits") == "8000" and arg(c5, "--fast-visits") == "200" and arg(c5, "--fast-prob") == "0.75", "G5: 8000 luot, 75% nuoc nong 200")
     for c in (c3, c5):
-        check(arg(c, "--noise-epsilon") == "0" and arg(c, "--temperature") == "0.5" and arg(c, "--temp-elo-cutoff") == "70.44", "nhieu goc 0, temperature 0,5, loai nuoc sai 70,44")
+        check(arg(c, "--noise-epsilon") == "0.25" and arg(c, "--noise-alpha") == "0.15" and arg(c, "--temperature") == "0.5" and arg(c, "--temp-elo-cutoff") == "70.44",
+              "sinh van nhu huan luyen: nhieu goc eps 0,25 / alpha 0,15, temperature 0,5, loai nuoc sai 70,44")
         check("max-prefetch=0" in c and "minibatch-size=32" in c and arg(c, "--start-fen") == "/c/sach.txt" and arg(c, "--stop-file") == "/c/dung", "search-opt + the khoi dau + tep dung")
         check("--batch-aggregate" in c and arg(c, "--fixed-batch") == "64" and arg(c, "--provider") == "fzcuda" and arg(c, "--max-moves") == "400", "bo chay fzcuda nhu 04l")
-    check("--fast-cpuct" in c5 and arg(c5, "--fast-cpuct") == "1.5" and arg(c5, "--fast-noise-eps") == "0", "G5: nuoc nong cpuct 1,5, khong nhieu")
+    check("--fast-cpuct" in c5 and arg(c5, "--fast-cpuct") == "1.5" and arg(c5, "--fast-noise-eps") == "0", "G5: nuoc nong cpuct 1,5, khong nhieu (nhu huan luyen)")
     c = tt.lenh_sinh("G3", 4, "n.onnx", "cuda", "r", "s", "", elo_cat=0, phien_phu=True)
     check("--fixed-batch" not in c and arg(c, "--extra-batches") == "16,32,48" and "--temp-elo-cutoff" not in c and "--stop-file" not in c, "onnx: khong fixed-batch, co extra-batches; elo_cat 0 khong cat")
     try:

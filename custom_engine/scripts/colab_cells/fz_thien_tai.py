@@ -14,7 +14,7 @@ App (xem van) doc cac goi tt_*.zip, mo ca van, danh dau nuoc hay (!!, !) o the t
                                                        (+ `FZ_TT_DONG <mot dong tien do>` neu co)
   python fz_thien_tai.py tom_tat <thu muc>             mot dong tom tat: so van, !!, !, so goi
   python fz_thien_tai.py kiem_sinh <bo sinh van>       kiem tra + chuan hoa "G3,G5,100:3000:40" (in ra, hoac in loi va thoat 1)
-  python fz_thien_tai.py kiem_tieu_chi <dq:ti_prior:ti_nong:dq_nong>   kiem tra + chuan hoa bon tieu chi "0.2:0.25:25%:0.1" -> "0.2:0.25:0.25:0.1"
+  python fz_thien_tai.py kiem_tieu_chi <dq:ti_prior:ti_nong:dq_nong:ti_nong_hay>   kiem tra + chuan hoa nam tieu chi "0.2:0.25:25%:0.1:75%" -> "0.2:0.25:0.25:0.1:0.75"
 """
 import base64
 import glob
@@ -52,16 +52,16 @@ def chuan_sinh(spec):
     return ",".join(ra)
 
 
-TC_MAC_DINH = {"dq": 0.2, "ti_prior": 0.25, "ti_nong": 0.25, "dq_nong": 0.1}
+TC_MAC_DINH = {"dq": 0.2, "ti_prior": 0.25, "ti_nong": 0.25, "dq_nong": 0.1, "ti_nong_hay": 0.75}
 
 
 def chuan_tieu_chi(spec):
-    """Kiem tra + chuan hoa bon tieu chi (cung luat voi thien_tai.doc_tieu_chi / chuan_tieu_chi): '0,15:20%::' -> '0.15:0.2:0.25:0.1'; sai -> ValueError."""
-    ten = ("dq", "ti_prior", "ti_nong", "dq_nong")
-    gioi_han = {"dq": (0.0, 2.0), "ti_prior": (0.0, 1.0), "ti_nong": (0.0, 1.0), "dq_nong": (-2.0, 2.0)}
+    """Kiem tra + chuan hoa nam tieu chi (cung luat voi thien_tai.doc_tieu_chi / chuan_tieu_chi): '0,15:20%::' -> '0.15:0.2:0.25:0.1:0.75'; sai -> ValueError."""
+    ten = ("dq", "ti_prior", "ti_nong", "dq_nong", "ti_nong_hay")
+    gioi_han = {"dq": (0.0, 2.0), "ti_prior": (0.0, 1.0), "ti_nong": (0.0, 1.0), "dq_nong": (-2.0, 2.0), "ti_nong_hay": (0.0, 1.0)}
     p = str(spec).replace(" ", "").replace(",", ".").split(":")
-    if len(p) > 4:
-        raise ValueError(f"{spec!r}: can toi da 4 so dq:ti_prior:ti_nong:dq_nong")
+    if len(p) > len(ten):
+        raise ValueError(f"{spec!r}: can toi da {len(ten)} so {':'.join(ten)}")
     kq = dict(TC_MAC_DINH)
     for k, t in zip(ten, p):
         if t == "":
@@ -72,13 +72,17 @@ def chuan_tieu_chi(spec):
         except ValueError:
             raise ValueError(f"{k}: {t!r} khong phai so")
         if pct:
-            if k not in ("ti_prior", "ti_nong"):
-                raise ValueError(f"{k}: khong dung % (chi ti_prior, ti_nong)")
+            if k not in ("ti_prior", "ti_nong", "ti_nong_hay"):
+                raise ValueError(f"{k}: khong dung % (chi ti_prior, ti_nong, ti_nong_hay)")
             v /= 100.0
         lo, hi = gioi_han[k]
         if not lo <= v <= hi or v != v:
             raise ValueError(f"{k} = {t} ngoai khoang [{lo:g}, {hi:g}]")
         kq[k] = round(v, 6)
+    if len(p) < 5 or p[4] == "":
+        kq["ti_nong_hay"] = max(kq["ti_nong_hay"], kq["ti_nong"])
+    elif kq["ti_nong_hay"] < kq["ti_nong"]:
+        raise ValueError(f"ti_nong_hay = {kq['ti_nong_hay']:g} phai >= ti_nong = {kq['ti_nong']:g} (dieu kien cua ! phai noi hon cua !!)")
     return ":".join(f"{kq[k]:g}" for k in ten)
 
 
@@ -214,7 +218,9 @@ def mo_ta(ti):
     co = sum((ti.get("van_co_dau_hieu") or {}).values())
     tc = ti.get("tieu_chi")
     if isinstance(tc, dict) and all(isinstance(tc.get(k), (int, float)) for k in ("dq", "ti_prior", "ti_nong", "dq_nong")):
-        ng = f"ΔQ ≥ {tc['dq']:g} · P ≤ {tc['ti_prior']:g}·P1 · !!: nông < {tc['ti_nong'] * 100:g}% & ΔQ nông ≥ {tc['dq_nong']:g} · "
+        hay = tc.get("ti_nong_hay")
+        hay = f"!: nông < {hay * 100:g}% · " if isinstance(hay, (int, float)) and hay < 1 else ""
+        ng = f"ΔQ ≥ {tc['dq']:g} · P ≤ {tc['ti_prior']:g}·P1 · !!: nông < {tc['ti_nong'] * 100:g}% & ΔQ nông ≥ {tc['dq_nong']:g} · {hay}"
     elif isinstance(ti.get("nguong"), (int, float)):      # lan chay cu (truoc 2026-12-09): nguong G (Elo)
         ng = f"G ≥ {ti['nguong']:g} · "
     else:
