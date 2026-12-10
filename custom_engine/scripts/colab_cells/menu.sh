@@ -63,6 +63,14 @@ tim_tk() {
   if [ "$1" = chinh ] || [ "$1" = "$(ten_chinh)" ]; then echo ""; return; fi
   tk_hop_le "$1" && [ -d "$TKG/$1" ] && echo "$1"
 }
+# Muc a -> x: go SO trong danh sach HOAC TEN tai khoan (co the bo @ va hai dau _: banphu -> _banphu_). $1 = chuoi go vao,
+# $2.. = danh sach TK theo thu tu so. In TK ("" = chinh); khong co tai khoan do thi tra 1.
+tk_so_hoac_ten() {
+  local x=${1#@}; shift
+  local ds=("$@")
+  if [[ "$x" =~ ^[0-9]+$ ]] && [ "$x" -ge 1 ] && [ "$x" -le ${#ds[@]} ]; then echo "${ds[$((x - 1))]}"; return 0; fi
+  [ -n "$x" ] && { tim_tk "$x" || tim_tk "_${x}_"; }
+}
 
 # Cua so nao dung may nao: moi menu dang mo ghi ~/.fz_tk/.cua_so/<pid> = "@<TK>:<ten may>".
 # Hai cua so cung tai khoan VA cung ten may = dung chung mot may -> canh bao truoc khi chon.
@@ -722,7 +730,7 @@ tai_khoan() {
     fi
     echo " ${M_DAM}n${M_HET}      thêm tài khoản"
     echo " ${M_DAM}r${M_HET}      đổi tên"
-    echo " ${M_DAM}x${M_HET}      đăng xuất / xoá"
+    echo " ${M_DAM}x${M_HET}      đăng xuất/xoá (số hoặc tên)"
     echo " ${M_DAM}d${M_HET}      dò tài khoản trùng token"
     echo " ${M_DAM}e${M_HET}      email Google đầy đủ của từng tài khoản"
     echo " ${M_DAM}t${M_HET}      xuất token (chép sang máy tính)"
@@ -813,9 +821,10 @@ tai_khoan() {
       echo "[đã đổi tên] $cu -> $x   (mở song song: fz @$x)"
       dung ;;
     x|X)
-      read -rp "Số tài khoản cần đăng xuất: " i
-      [[ "$i" =~ ^[0-9]+$ ]] && [ "$i" -ge 1 ] && [ "$i" -le ${#ds[@]} ] || continue
-      ten=${ds[$((i - 1))]}; cu=$TK
+      read -rp "Số hoặc tên tài khoản cần đăng xuất: " i
+      [ -n "$i" ] || continue
+      ten=$(tk_so_hoac_ten "$i" "${ds[@]}") || { echo "[!] Không có tài khoản số / tên '$i'"; dung; continue; }
+      cu=$TK
       cua_so_ket "$ten" || { dung; continue; }
       dat_tk "$ten"
       if tk_dang_nhap "$ten"; then
