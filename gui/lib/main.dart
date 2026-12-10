@@ -318,7 +318,7 @@ class _BoardScreenState extends State<BoardScreen> {
   static const _markBarHeight = 80.0;
 
   /// Thanh dấu hiệu của ván thế thiên tài (trên thanh nước đi): nút nhảy tới dấu hiệu trước / sau, và khi bàn đang ở thế có dấu hiệu
-  /// thì nói rõ nước nào được gắn `!!` / `!` (bằng chữ; bàn vẫn tô nước vừa đi của ván như mọi thế khác). Null với ván thường.
+  /// thì nói rõ nước nào được gắn `!!` / `!` (bàn tô nước đó màu xanh dương, bên cạnh màu của nước vừa đi). Null với ván thường.
   Widget? _markBar() {
     final ms = _marks;
     if (ms.isEmpty) return null;
@@ -926,8 +926,9 @@ class _BoardScreenState extends State<BoardScreen> {
                               flipped: flipped,
                               selectedFlat: controller.selected?.flat,
                               targetFlats: controller.targets,
-                              // Mọi thế (kể cả thế có dấu hiệu) tô nước vừa đi của ván; nước thiên tài / nước hay đọc ở dòng chữ dưới thanh dấu hiệu.
+                              // Mọi thế (kể cả thế có dấu hiệu) tô nước vừa đi của ván; thế có dấu hiệu tô THÊM nước thiên tài / nước hay bằng màu khác.
                               lastMoveFlats: controller.shownLastMoveFlats,
+                              suggestFlats: _markHere?.a8kFlats ?? const {},
                               onTapSquare: controller.onTapSquare,
                               promoSquare: controller.promoSquare,
                               promoOptions: controller.promoOptions,

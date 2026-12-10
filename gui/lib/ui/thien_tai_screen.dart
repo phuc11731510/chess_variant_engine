@@ -260,7 +260,7 @@ class _ThienTaiScreenState extends State<ThienTaiScreen> {
                   const SizedBox(height: 4),
                   const Text(
                     'Mở một ván để xem cả ván; thế có dấu hiệu được viền vàng (!!) hoặc xanh (!) trên thanh nước đi, nước được gắn dấu hiệu '
-                    'được ghi bằng chữ ngay dưới bàn.',
+                    'được tô xanh dương trên bàn (khác màu nước vừa đi) và ghi bằng chữ ngay dưới bàn.',
                     style: TextStyle(color: Colors.white54, fontSize: 12),
                   ),
                   const SizedBox(height: 10),
