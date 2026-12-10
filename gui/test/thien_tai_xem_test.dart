@@ -1,5 +1,5 @@
 // Màn xem ván với ván của gói "thế thiên tài": mở thẳng ở dấu hiệu đầu, thanh dấu hiệu (nút tới / lui, giải thích nước !! / !),
-// bàn tô nước vừa đi của ván ở MỌI thế (kể cả thế có dấu hiệu; nước thiên tài chỉ đọc bằng chữ), ván thường không có thanh dấu hiệu.
+// bàn tô nước vừa đi của ván ở MỌI thế, thế có dấu hiệu tô thêm nước thiên tài / nước hay (màu khác), ván thường không có thanh dấu hiệu.
 import 'dart:convert';
 import 'dart:io';
 
@@ -90,7 +90,7 @@ Future<void> _pump(WidgetTester tester, Size size, Directory dir, List<int> prep
 }
 
 void main() {
-  testWidgets('mở ván có dấu hiệu: tới thẳng thế !! đầu tiên, thanh dấu hiệu nói rõ nước thiên tài bằng chữ, bàn vẫn tô nước vừa đi của ván', (tester) async {
+  testWidgets('mở ván có dấu hiệu: tới thẳng thế !! đầu tiên, bàn tô nước vừa đi của ván VÀ nước thiên tài (hai lớp riêng)', (tester) async {
     final dir = _lib();
     await _pump(tester, const Size(1340, 800), dir, []);
     expect(find.textContaining('nửa nước 1/3'), findsOneWidget, reason: 'mở ở thế sau 1 nửa nước = dấu hiệu đầu');
@@ -99,8 +99,9 @@ void main() {
     expect(find.textContaining('tìm nông chọn a1a2'), findsOneWidget);
     expect(find.textContaining('4.6%'), findsOneWidget, reason: 'prior thô của a8k');
     expect(find.textContaining('hơn nước đối thủ 123 Elo'), findsOneWidget);
-    // Ô tô là nước ván vừa đi tới thế này (a1a2: a1 = 0, a2 = 10), KHÔNG phải nước thiên tài a10a9 (a10 = 90, a9 = 80) như trước.
+    // Nước ván vừa đi tới thế này (a1a2: a1 = 0, a2 = 10) và, ở lớp khác màu, nước thiên tài a10a9 (a10 = 90, a9 = 80).
     expect(tester.widget<BoardView>(find.byType(BoardView)).lastMoveFlats, {0, 10});
+    expect(tester.widget<BoardView>(find.byType(BoardView)).suggestFlats, {90, 80});
   });
 
   testWidgets('nút dấu hiệu sau / trước nhảy giữa các thế, quay vòng; thế không có dấu hiệu thì tô nước vừa đi', (tester) async {
@@ -111,7 +112,8 @@ void main() {
     expect(find.textContaining('nửa nước 2/3'), findsOneWidget);
     expect(find.textContaining('dấu hiệu 2/2'), findsOneWidget);
     expect(find.textContaining('Nước hay: a2a3'), findsOneWidget);
-    expect(tester.widget<BoardView>(find.byType(BoardView)).lastMoveFlats, {90, 80}, reason: 'nước vừa đi (a10a9), không phải nước hay a2a3');
+    expect(tester.widget<BoardView>(find.byType(BoardView)).lastMoveFlats, {90, 80}, reason: 'nước vừa đi (a10a9)');
+    expect(tester.widget<BoardView>(find.byType(BoardView)).suggestFlats, {10, 20}, reason: 'nước hay a2a3');
     await tester.tap(find.byIcon(Icons.skip_next));
     await tester.pumpAndSettle();
     expect(find.textContaining('dấu hiệu 1/2'), findsOneWidget, reason: 'hết dấu hiệu thì quay về dấu hiệu đầu');
@@ -123,6 +125,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Ván có 2 thế được đánh dấu (1 !!, 1 !)'), findsOneWidget);
     expect(tester.widget<BoardView>(find.byType(BoardView)).lastMoveFlats, isEmpty);
+    expect(tester.widget<BoardView>(find.byType(BoardView)).suggestFlats, isEmpty, reason: 'thế không có dấu hiệu thì không gợi ý');
     await tester.tap(find.byIcon(Icons.chevron_right));
     await tester.pumpAndSettle();
     expect(find.textContaining('dấu hiệu 1/2'), findsOneWidget);
@@ -132,6 +135,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Nửa nước 3'), findsWidgets, reason: 'ở thế cuối bảng tìm kiếm nói nửa nước 3');
     expect(tester.widget<BoardView>(find.byType(BoardView)).lastMoveFlats, {10, 20}, reason: 'nước vừa đi (a2a3) được tô');
+    expect(tester.widget<BoardView>(find.byType(BoardView)).suggestFlats, isEmpty);
   });
 
   testWidgets('ván không có dấu hiệu: không có thanh dấu hiệu, mở ở đầu ván; chuyển ván qua danh sách', (tester) async {

@@ -19,6 +19,9 @@ class BoardView extends StatefulWidget {
   /// Ô đi và ô đến của nước vừa đi (flat), tô nhạt để mắt theo kịp.
   final Set<int> lastMoveFlats;
 
+  /// Ô đi và ô đến của một nước GỢI Ý chưa đi (nước thiên tài / nước hay ở thế đang hiện), tô xanh dương có viền.
+  final Set<int> suggestFlats;
+
   // Bảng chọn phong cấp.
   final int? promoSquare;
   final List<String> promoOptions;
@@ -38,6 +41,7 @@ class BoardView extends StatefulWidget {
     this.targetFlats = const {},
     this.onTapSquare,
     this.lastMoveFlats = const {},
+    this.suggestFlats = const {},
     this.promoSquare,
     this.promoOptions = const [],
     this.playerIsWhite = true,
@@ -135,6 +139,7 @@ class _BoardViewState extends State<BoardView> {
                 selectedFlat: widget.selectedFlat,
                 targets: widget.targetFlats,
                 lastMove: widget.lastMoveFlats,
+                suggest: widget.suggestFlats,
                 flipped: flipped,
               ),
             ),
@@ -271,6 +276,7 @@ class HighlightPainter extends CustomPainter {
   final int? selectedFlat;
   final Set<int> targets;
   final Set<int> lastMove;
+  final Set<int> suggest;
   final bool flipped;
 
   const HighlightPainter({
@@ -278,6 +284,7 @@ class HighlightPainter extends CustomPainter {
     required this.selectedFlat,
     required this.targets,
     this.lastMove = const {},
+    this.suggest = const {},
     required this.flipped,
   });
 
@@ -295,6 +302,21 @@ class HighlightPainter extends CustomPainter {
       canvas.drawRect(
         _topLeft(m ~/ 10, m % 10, cell) & Size(cell, cell),
         Paint()..color = const Color(0x66CDD26A),
+      );
+    }
+
+    // Nước gợi ý: nền xanh dương + viền. Ô trùng với nước vừa đi (vd ăn lại đúng ô đó) thì chỉ vẽ viền, để vẫn thấy cả hai màu.
+    for (final m in suggest) {
+      final rect = _topLeft(m ~/ 10, m % 10, cell) & Size(cell, cell);
+      if (!lastMove.contains(m)) {
+        canvas.drawRect(rect, Paint()..color = const Color(0x9942A5F5));
+      }
+      canvas.drawRect(
+        rect.deflate(cell * 0.04),
+        Paint()
+          ..color = const Color(0xFF1565C0)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = cell * 0.08,
       );
     }
 
@@ -328,6 +350,7 @@ class HighlightPainter extends CustomPainter {
       old.selectedFlat != selectedFlat ||
       old.targets != targets ||
       old.lastMove != lastMove ||
+      old.suggest != suggest ||
       old.flipped != flipped ||
       !identical(old.board, board);
 }
