@@ -8,20 +8,21 @@ Khong dung hieu biet cua nguoi (khong "thi quan", khong dem vat chat): moi the c
 Ky hieu:  a1 = nuoc co prior tho lon nhat;  a200 = nuoc nhieu luot nhat o 200 nut;  a8k = nuoc nhieu luot nhat o 8000 nut (= "nuoc thien tai" theo
 dinh nghia cua chu du an);  a8k2 = nuoc nhieu luot thu hai o 8000 nut;  E(q) = 400 log10((1+q)/(1-q)) (dung ham EloOfValue cua engine, kep o +-0,998).
 DOI THU = nuoc co Q8k cao nhat trong {a8k2, a200 (chi khi a200 != a8k)}.   Q* = gia tri o 8000 nut, Qn = gia tri o 200 nut (cung phia ben di, cung mang).
-BON TIEU CHI (so chinh duoc luc chay o `fz` -> b, mac dinh trong ngoac; --tieu-chi dq:ti_prior:ti_nong:dq_nong):
+NAM TIEU CHI (so chinh duoc luc chay o `fz` -> b, mac dinh trong ngoac; --tieu-chi dq:ti_prior:ti_nong:dq_nong:ti_nong_hay):
   dq        (0,2)   hieu Q sau:   dq   = Q*(a8k) - Q*(doi thu)            phai  >= dq     (hieu diem ky vong = dq / 2 van; tuyen tinh, khong phong dai o the an bai nhu Elo)
   ti_prior  (0,25)  prior tho:    P(a8k) / P(a1)                         phai  <= ti_prior   (mang khong thay nuoc do so voi nuoc no thich nhat)
   ti_nong   (25%)   luot tim nong: N200(a8k) / tong N200                 phai  <  ti_nong    (chi de phan biet !! voi !)
   dq_nong   (0,1)  tim nong mu:   Q*(a8k) - Qn(a200)                    phai  >= dq_nong    (chi de phan biet !! voi !; tim nong tuong the chi hon chut, that ra hon nhieu)
+  ti_nong_hay (75%) luot tim nong cho `!`: N200(a8k) / tong N200          phai  <  ti_nong_hay (chi cho !; 100% = bo; phai >= ti_nong)
   DIEU KIEN CHUNG:  co tu 2 nuoc hop le tro len,  a8k != a1,  dq >= dq,  P(a8k)/P(a1) <= ti_prior
   !!  (thien tai):  dieu kien chung,  a8k != a200,  ti_nong < ti_nong,  Q*(a8k) - Qn(a200) >= dq_nong     (tim nong bo sot han nuoc nay)
-  !   (nuoc hay):   dieu kien chung nhung khong du ba dieu kien !!   (tim nong chon dung / suyt chon / chon nuoc khac nhung da thay the dang hon)
-Nho do `!` bao trum moi the qua dieu kien chung: doi so luot LOC nong chi chuyen the qua lai giua `!!` va `!`, khong the nao roi khoi danh sach.
+  !   (nuoc hay):   dieu kien chung, khong du ba dieu kien !!, va ti_nong < ti_nong_hay   (nuoc tim nong da don gan het luot vao -> qua lo, khong tinh)
+Vi ti_nong_hay >= ti_nong nen hai cap long nhau: moi the `!!` cung qua dieu kien luot nong cua `!`.
 G = E(Q*(a8k)) - E(Q*(doi thu)) (Elo) van duoc tinh va ghi de xem, KHONG con dung de loc (E phong dai o the sap an bai: Q 0,996 vs 0,998 van ra G 121 Elo).
 Khong xep hang do "thien tai" cua cac the. Moi the tim duoc ghi: FEN, nhan, a8k, a200, a1, P(a8k), N200(a8k), dq, dq_nong, ti_prior, ti_nong, G (va V1, Q8k, Q200, nuoc canh tranh...).
 
-Cai dat tim kiem = DUNG nhu sinh du lieu huan luyen (04l: cpuct 1,5, cpuct-factor 0, fpu-value 0, hai-lan-hoa off, sticky off, task-workers 0, max-prefetch 0,
-minibatch 32, policy-temp 1,0) NHUNG TAT nhieu Dirichlet (noise-epsilon 0). Moi tim kiem <= 8000 luot (nut goc).
+Cai dat tim kiem KHI QUET = DUNG nhu sinh du lieu huan luyen (04l: cpuct 1,5, cpuct-factor 0, fpu-value 0, hai-lan-hoa off, sticky off, task-workers 0, max-prefetch 0,
+minibatch 32, policy-temp 1,0) NHUNG TAT nhieu Dirichlet (noise-epsilon 0: nhan !! / ! khong phu thuoc may rui). Moi tim kiem <= 8000 luot (nut goc).
 
 HAI BO SO LUOT KHAC NHAU (khong nham):
   (a) SO LUOT KHI CHOI (sinh van, "arena" lay du lieu): nguoi dung tu chon  nong : sau : ty le tim sau (%)  -- PCR. Mac dinh co hai bo xen ke:
@@ -30,12 +31,13 @@ HAI BO SO LUOT KHAC NHAU (khong nham):
       hoac bat ky `nong:sau:%` (vd 100:3000:40) -- `--che-do G3,G5,100:3000:40` (cac bo xen ke tung dot).
   (b) SO LUOT KHI LOC (quet moi the): 1 nut / LOC_NONG luot (mac dinh 200) / LOC_SAU luot (mac dinh 8000) -- `--loc-nong`, `--loc-sau`. Con "200" trong dieu
       kien "a8k != a200" la LOC_NONG nay, KHONG phai so luot tim nong luc choi o (a).
-Chon nuoc: nhu huan luyen (temperature 0,5, loai nuoc kem hon nuoc nhieu luot nhat qua 70,44 Elo), nhieu goc 0, the khoi dau tu sinh_the_khoi_dau_ma.py --cap-doi-mau.
+Chon nuoc: nhu huan luyen (temperature 0,5, loai nuoc kem hon nuoc nhieu luot nhat qua 70,44 Elo), the khoi dau tu sinh_the_khoi_dau_ma.py --cap-doi-mau.
+Nhieu Dirichlet KHI SINH VAN: nhu huan luyen (tu 2026-12-10): eps 0,25 / alpha 0,15 o goc cho nuoc tim day du (ca G3), nuoc tim nong cua PCR khong nhieu.
 Moi THE cua van (khong chi nuoc da di) duoc quet: muc tieu la tim the CO nuoc thien tai, khong phai nuoc thien tai da duoc di.
 
 Dung:
   python3 thien_tai.py chay --run <ma> --mang <doi> --net <tep> --thu-muc <thu muc> --giay <SECS> [--dung <tep>] [--che-do G3,G5|nong:sau:%,...]
-                            [--tieu-chi dq:ti_prior:ti_nong:dq_nong] [--loc-nong 200] [--loc-sau 8000] ...
+                            [--tieu-chi dq:ti_prior:ti_nong:dq_nong:ti_nong_hay] [--loc-nong 200] [--loc-sau 8000] ...
   python3 thien_tai.py lay <thu muc> <offset>          # (cho may bang) in cac dong ket qua moi tu <offset> + tien do; xem lay_ket_qua()
   python3 thien_tai.py quet-mot --net <tep> --fen <FEN> [--nuoc "m1 m2 ..."]      # kiem thu: mot the, in JSON
   python3 thien_tai.py quet-van <thu muc van> --net <tep>                         # kiem thu: quet cac van trong thu muc (khong sinh van)
@@ -58,12 +60,14 @@ E_DIR = os.path.dirname(AQ)                       # .../custom_engine
 sys.path.insert(0, AQ)
 
 ELO_CAT = 70.44           # Elo: cung hang so loai nuoc sai cua tu dau (--temp-elo-cutoff); cung la moc chia cot cua G_BIN
-TC_MAC_DINH = {"dq": 0.2, "ti_prior": 0.25, "ti_nong": 0.25, "dq_nong": 0.1}   # xem docstring dau tep
+TC_MAC_DINH = {"dq": 0.2, "ti_prior": 0.25, "ti_nong": 0.25, "dq_nong": 0.1, "ti_nong_hay": 0.75}   # xem docstring dau tep
+TC_TEN = ("dq", "ti_prior", "ti_nong", "dq_nong", "ti_nong_hay")
 NUT_NONG, NUT_SAU = 200, 8000
+NHIEU_SINH = 0.25         # eps nhieu Dirichlet khi SINH VAN (= mac dinh cua `run.sh --selfplay`, nhu du lieu huan luyen); QUET the thi khong nhieu
 KEP_S = 0.001             # nhu EloOfValue (selfplay_game.cc): s = (1+q)/2 kep [0,001; 0,999]
 SO_UNG_VIEN = 8           # so nuoc ghi kem trong moi the tim duoc
 
-# Cai dat tim kiem = sinh du lieu huan luyen (04l), tru nhieu Dirichlet. Ten tuy chon = lc0 passthrough cua engine UCI (search_opts.cc).
+# Cai dat tim kiem cua engine QUET = sinh du lieu huan luyen (04l), tru nhieu Dirichlet. Ten tuy chon = lc0 passthrough cua engine UCI (search_opts.cc).
 TUY_CHON = {
     "ReuseTree": "true", "Threads": "1", "MultiPV": "64", "RootStats": "true", "Temperature": "0",
     "PolicySoftmaxTemp": "1.0", "cpuct": "1.5", "cpuct-factor": "0", "fpu-value": "0",
@@ -83,19 +87,18 @@ def elo(q):
 
 
 def doc_tieu_chi(spec):
-    """Doc bon tieu chi 'dq:ti_prior:ti_nong:dq_nong' (vd '0.2:0.25:25%:0.1'; dau phay thap phan hay dau cham; ti_prior va ti_nong
-    nhan ca phan tram '25%'; de trong mot o hoac thieu o cuoi = mac dinh). Tra dict; sai -> ValueError.
-    dq in [0, 2], ti_prior in [0, 1], ti_nong in [0, 1], dq_nong in [-2, 2] (-2 = bo dieu kien nay)."""
-    ten = ("dq", "ti_prior", "ti_nong", "dq_nong")
+    """Doc nam tieu chi 'dq:ti_prior:ti_nong:dq_nong:ti_nong_hay' (vd '0.2:0.25:25%:0.1:75%'; dau phay thap phan hay dau cham;
+    ti_prior, ti_nong, ti_nong_hay nhan ca phan tram '25%'; de trong mot o hoac thieu o cuoi = mac dinh). Tra dict; sai -> ValueError.
+    dq in [0, 2], ti_prior in [0, 1], ti_nong in [0, 1], dq_nong in [-2, 2] (-2 = bo dieu kien nay), ti_nong_hay in [0, 1] (1 = bo) va
+    >= ti_nong (`!` phai noi hon `!!`); bo trong ti_nong_hay ma ti_nong > 75% thi lay bang ti_nong."""
+    ten = TC_TEN
     if isinstance(spec, dict):
-        kq = dict(TC_MAC_DINH)
-        kq.update({k: spec[k] for k in ten if spec.get(k) is not None})
-        spec = ":".join(str(kq[k]) for k in ten)
+        spec = ":".join("" if spec.get(k) is None else str(spec[k]) for k in ten)
     p = str(spec).replace(" ", "").replace(",", ".").split(":")
-    if len(p) > 4:
-        raise ValueError(f"{spec!r}: can toi da 4 so dq:ti_prior:ti_nong:dq_nong")
+    if len(p) > len(ten):
+        raise ValueError(f"{spec!r}: can toi da {len(ten)} so {':'.join(ten)}")
     kq = dict(TC_MAC_DINH)
-    gioi_han = {"dq": (0.0, 2.0), "ti_prior": (0.0, 1.0), "ti_nong": (0.0, 1.0), "dq_nong": (-2.0, 2.0)}
+    gioi_han = {"dq": (0.0, 2.0), "ti_prior": (0.0, 1.0), "ti_nong": (0.0, 1.0), "dq_nong": (-2.0, 2.0), "ti_nong_hay": (0.0, 1.0)}
     for k, t in zip(ten, p):
         if t == "":
             continue
@@ -105,27 +108,31 @@ def doc_tieu_chi(spec):
         except ValueError:
             raise ValueError(f"{k}: {t!r} khong phai so")
         if pct:
-            if k not in ("ti_prior", "ti_nong"):
-                raise ValueError(f"{k}: khong dung % (chi ti_prior, ti_nong)")
+            if k not in ("ti_prior", "ti_nong", "ti_nong_hay"):
+                raise ValueError(f"{k}: khong dung % (chi ti_prior, ti_nong, ti_nong_hay)")
             v /= 100.0
         lo, hi = gioi_han[k]
         if not lo <= v <= hi or v != v:
             raise ValueError(f"{k} = {t} ngoai khoang [{lo:g}, {hi:g}]")
         kq[k] = round(v, 6)
+    if len(p) < 5 or p[4] == "":
+        kq["ti_nong_hay"] = max(kq["ti_nong_hay"], kq["ti_nong"])
+    elif kq["ti_nong_hay"] < kq["ti_nong"]:
+        raise ValueError(f"ti_nong_hay = {kq['ti_nong_hay']:g} phai >= ti_nong = {kq['ti_nong']:g} (dieu kien cua ! phai noi hon cua !!)")
     return kq
 
 
 def chuan_tieu_chi(tc):
-    """'0.2:0.25:0.25:0.1' (dang luu / dua cho --tieu-chi)."""
+    """'0.2:0.25:0.25:0.1:0.75' (dang luu / dua cho --tieu-chi)."""
     tc = doc_tieu_chi(tc)
-    return ":".join(f"{tc[k]:g}" for k in ("dq", "ti_prior", "ti_nong", "dq_nong"))
+    return ":".join(f"{tc[k]:g}" for k in TC_TEN)
 
 
 def phan_loai(nn, st1, st2, tc=TC_MAC_DINH):
     """Phan loai MOT the.
     nn  = {'q': V1 (phia ben di), 'policy': [(nuoc, P), ...]} (prior tho moi nuoc hop le, nhieu nhat truoc);
     st1 = thong ke goc o LOC_NONG nut, st2 = o LOC_SAU nut: list {'m','n','p','q'} (q: gia tri nuoc do tu phia ben di).
-    tc  = bon tieu chi (xem docstring dau tep; dict cua doc_tieu_chi).
+    tc  = nam tieu chi (xem docstring dau tep; dict cua doc_tieu_chi).
     Tra dict. 'ly_do' (neu khong the xet): it_nuoc | hoa_luot | thieu_a200 | thieu_du_lieu. Co 'nhan' = '!!' | '!' | None."""
     ds = nn.get("policy") or []
     if len(ds) < 2:
@@ -161,8 +168,10 @@ def phan_loai(nn, st1, st2, tc=TC_MAC_DINH):
     chung = khac_a1 and dq >= tc["dq"] and ti_prior <= tc["ti_prior"]
     nhan = None
     if chung:
-        mu = khac_a200 and ti_nong < tc["ti_nong"] and dq_nong >= tc["dq_nong"]
-        nhan = "!!" if mu else "!"
+        if khac_a200 and ti_nong < tc["ti_nong"] and dq_nong >= tc["dq_nong"]:
+            nhan = "!!"
+        elif tc["ti_nong_hay"] >= 1 or ti_nong < tc["ti_nong_hay"]:         # tim nong don gan het luot vao no: qua lo, khong gan !
+            nhan = "!"
     return {"ly_do": None, "nhan": nhan, "g": g, "dq": dq, "dq_nong": dq_nong, "ti_prior": ti_prior, "ti_nong": ti_nong,
             "a1": a1, "a200": a200, "a8k": a8k["m"], "a8k2": hai["m"], "khac_a1": khac_a1, "khac_a200": khac_a200,
             "doi_thu": ref["m"], "q_doi_thu": ref["q"], "q8k": a8k["q"], "q200_a200": e200["q"],
@@ -385,6 +394,7 @@ class ThongKe:
             tc = self.tc
             for ten, dat in (("dq", kq["dq"] >= tc["dq"]), ("ti_prior", kq["ti_prior"] <= tc["ti_prior"]),
                              ("ti_nong", kq["ti_nong"] < tc["ti_nong"]),
+                             ("ti_nong_hay", tc["ti_nong_hay"] >= 1 or kq["ti_nong"] < tc["ti_nong_hay"]),
                              ("dq_nong", kq["dq_nong"] is not None and kq["dq_nong"] >= tc["dq_nong"])):
                 if dat:
                     self.cong("dat_tieu_chi", f"{cd}:{ten}")                  # so the (khac a1) dat tung tieu chi rieng le
@@ -439,7 +449,7 @@ def doc_sinh(spec):
 
 def lenh_sinh(che_do, so_van, net, provider, ra, sach, tep_dung, song_song=16, elo_cat=ELO_CAT, phien_phu=False, max_giay=0):
     """Lenh `run.sh --selfplay` cua bo sinh van (`che_do` = ten / chuoi `nong:sau:%` cua doc_sinh, hoac dict do no tra). Giong 04l (cac tham so tim
-    kiem y het), khac: nhieu goc 0, so luot / PCR theo bo sinh van."""
+    kiem y het, ke ca nhieu Dirichlet o goc: eps 0,25 / alpha 0,15 cho nuoc tim day du, nuoc nong cua PCR khong nhieu), khac: so luot / PCR theo bo sinh van."""
     s = che_do if isinstance(che_do, dict) else doc_sinh(che_do)
     c = ["bash", os.path.join(E_DIR, "run.sh"), "--selfplay", "--games", str(so_van), "--max-moves", "400"]
     if s["pct"] == 0:
@@ -449,7 +459,7 @@ def lenh_sinh(che_do, so_van, net, provider, ra, sach, tep_dung, song_song=16, e
     else:
         c += ["--visits", str(s["sau"]), "--fast-visits", str(s["nong"]), "--fast-prob", f"{1 - s['pct'] / 100:g}",
               "--fast-cpuct", "1.5", "--fast-noise-eps", "0"]
-    c += ["--noise-epsilon", "0", "--noise-alpha", "0.15", "--temperature", "0.5", "--start-fen", sach,
+    c += ["--noise-epsilon", str(NHIEU_SINH), "--noise-alpha", "0.15", "--temperature", "0.5", "--start-fen", sach,
           "--parallel", str(song_song), "--provider", provider]
     if provider == "fzcuda":
         c += ["--fixed-batch", "64", "--batch-aggregate"]
@@ -781,7 +791,7 @@ def chay(a):
     che_dos = [s["nhan"] for s in sinhs]
     print(f"[thien_tai] chay {run}: mang gen{a.mang}, bo sinh van {[(s['nhan'], s['nong'], s['sau'], s['pct']) for s in sinhs]}, "
           f"loc {loc[0]}/{loc[1]} luot, {a.giay} giay, {a.luong} luong quet, "
-          f"tieu chi dq>={tc['dq']:g} ti_prior<={tc['ti_prior']:g} ti_nong<{tc['ti_nong']:g} dq_nong>={tc['dq_nong']:g}", flush=True)
+          f"tieu chi dq>={tc['dq']:g} ti_prior<={tc['ti_prior']:g} ti_nong<{tc['ti_nong']:g} dq_nong>={tc['dq_nong']:g} ti_nong_hay<{tc['ti_nong_hay']:g}", flush=True)
     con_lai, khoa_dem = {}, threading.Lock()
 
     def don_dot(van):
@@ -971,7 +981,7 @@ def main(argv=None):
     c.add_argument("--luong", type=int, default=2, help="so tien trinh engine quet cung luc")
     c.add_argument("--elo-cat", type=float, default=ELO_CAT, help="loai nuoc sai khi BOC nuoc luc sinh van (nhu --temp-elo-cutoff cua huan luyen)")
     c.add_argument("--tieu-chi", default=chuan_tieu_chi(TC_MAC_DINH),
-                   help="bon tieu chi dq:ti_prior:ti_nong:dq_nong (mac dinh 0.2:0.25:0.25:0.1; xem docstring dau tep). dq cang thap / ti_prior cang cao = nhieu the hon, nhe hon")
+                   help="nam tieu chi dq:ti_prior:ti_nong:dq_nong:ti_nong_hay (mac dinh 0.2:0.25:0.25:0.1:0.75; xem docstring dau tep). dq cang thap / ti_prior cang cao = nhieu the hon, nhe hon")
     c.add_argument("--phien-phu", action="store_true")
     c.add_argument("--hien-sinh", action="store_true", help="in dau ra cua selfplay")
     l = sp.add_parser("lay")

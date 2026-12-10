@@ -122,6 +122,18 @@ void main() {
       expect(r.goodCount, 1);
     });
 
+    test('tiêu chí có điều kiện riêng của ! (ti_nong_hay): hiện trong nhãn; 100% = tắt thì không hiện', () {
+      String nhan(double hay) {
+        final g = line('1209111531-00001', [mark(10)])
+          ..['tieu_chi'] = {'dq': 0.2, 'ti_prior': 0.25, 'ti_nong': 0.25, 'dq_nong': 0.1, 'ti_nong_hay': hay};
+        final p = writePack('tt_hay_${(hay * 100).round()}.zip', {'1209111531-00001': 0}, lines: [g]);
+        return readPack(p)!.games.single.criteriaLabel;
+      }
+
+      expect(nhan(0.75), 'ΔQ ≥ 0.2 · P ≤ 25% P1 · !!: nông < 25%, ΔQ nông ≥ 0.1 · !: nông < 75%');
+      expect(nhan(1), 'ΔQ ≥ 0.2 · P ≤ 25% P1 · !!: nông < 25%, ΔQ nông ≥ 0.1');
+    });
+
     test('ván quét theo ngưỡng Elo cũ (trước 9/12/2026) vẫn đọc được: nhãn G, không có dq', () {
       final cu = line('1209111531-00001', [
         {...mark(10)..remove('dq')..remove('dq_nong')..remove('ti_prior')..remove('ti_nong')},
